@@ -86,21 +86,24 @@ class PolicySpec:
 
 
 def plan_policies(counts: dict[str, int], seed: int) -> list[PolicySpec]:
-    """`counts[split]` policies per split. Domains are taken in turn, so each split covers its domains evenly; sizes
-    alternate between the few-rule and many-rule ranges."""
+    """`counts[split]` policies per split. Domains are taken in turn, so each split covers its domains evenly; a domain
+    meets each platform once before any repeats, and its sizes alternate between the few-rule and many-rule ranges."""
     rng = random.Random(seed)
     specs = []
     for split, count in counts.items():
         domains = list(DOMAINS[split])
         rng.shuffle(domains)
+        platforms = [rng.sample(PLATFORMS, len(PLATFORMS)) for _ in domains]
         for i in range(count):
-            size_range = FEW_RULES if i % 2 == 0 else MANY_RULES
+            d, round_ = i % len(domains), i // len(domains)
+            # Offsetting by the domain's index keeps both sizes in every round even when the domain count is even.
+            size_range = FEW_RULES if (d + round_) % 2 == 0 else MANY_RULES
             specs.append(
                 PolicySpec(
                     id=f"{split}-p{i:03d}",
                     split=split,
-                    domain=domains[i % len(domains)],
-                    platform=rng.choice(PLATFORMS),
+                    domain=domains[d],
+                    platform=platforms[d][round_ % len(PLATFORMS)],
                     n_rules=rng.randint(*size_range),
                 )
             )

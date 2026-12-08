@@ -29,14 +29,26 @@ def test_domains_are_disjoint_across_splits() -> None:
     assert len(seen) == len(set(seen))
 
 
-def test_plan_policies_stays_in_split_and_alternates_size() -> None:
-    specs = plan_policies({"train": 6, "eval": 4}, seed=1)
-    assert [s.split for s in specs].count("eval") == 4
-    for s in specs:
-        assert s.domain in DOMAINS[s.split]
-        lo, hi = FEW_RULES if int(s.id[-3:]) % 2 == 0 else MANY_RULES
-        assert lo <= s.n_rules <= hi
-    assert plan_policies({"train": 6, "eval": 4}, seed=1) == specs
+def test_plan_policies_covers_domains_evenly_and_alternates_size() -> None:
+    counts = {"train": 3 * len(DOMAINS["train"]), "validation": 5, "eval": 2 * len(DOMAINS["eval"])}
+    specs = plan_policies(counts, seed=1)
+    assert plan_policies(counts, seed=1) == specs
+    for split, count in counts.items():
+        rows = [s for s in specs if s.split == split]
+        assert len(rows) == count
+        by_domain: dict[str, list] = {}
+        for s in rows:
+            by_domain.setdefault(s.domain, []).append(s)
+        assert set(by_domain) <= set(DOMAINS[split])
+        assert max(map(len, by_domain.values())) - min(map(len, by_domain.values())) <= 1
+        for group in by_domain.values():
+            assert len({s.platform for s in group}) == len(group)
+            sizes = [FEW_RULES[0] <= s.n_rules <= FEW_RULES[1] for s in group]
+            assert all(a != b for a, b in zip(sizes, sizes[1:], strict=False))
+            for s in group:
+                assert FEW_RULES[0] <= s.n_rules <= MANY_RULES[1]
+        few = sum(s.n_rules <= FEW_RULES[1] for s in rows)
+        assert abs(2 * few - count) <= len(by_domain)
 
 
 def test_parse_policy_numbers_rules_and_round_trips() -> None:

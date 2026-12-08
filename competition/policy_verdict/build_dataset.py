@@ -21,6 +21,7 @@ from verdict import Policy, parse_verdict
 # Kept items wanted per split in the full build: the counts the report projects cost for.
 TARGETS = {"eval": 1000, "train": 4000, "stage_d_reserve": 1000, "validation": 300}
 ITEMS_PER_POLICY = 50  # in the full build, for projecting the policy writer's spend
+STEPS = ("policies", "items", "labels")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -209,11 +210,16 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--every-judge", action="store_true", help="ask all three judges on every item")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--stop-after", choices=STEPS, default=STEPS[-1], help="the last step to run")
     args = parser.parse_args()
 
     client = Client(usage_log=args.out / "usage.jsonl")
     build_policies(client, args.out, args.policies, args.seed, args.workers)
+    if args.stop_after == "policies":
+        return
     build_items(client, args.out, args.items_per_policy, args.seed, args.workers)
+    if args.stop_after == "items":
+        return
     build_labels(client, args.out, args.every_judge, args.workers)
     report = build_report(args.out)
     (args.out / "report.txt").write_text(report + "\n")
