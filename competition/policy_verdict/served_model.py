@@ -5,10 +5,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import os
+
 import httpx
 from openai import OpenAI
 
-MODEL = "openai/gpt-oss-safeguard-20b"
+# The name vLLM serves the model under: serve.sh exports it, so a tuned checkpoint is reached by its own name.
+MODEL = os.environ.get("SERVED_MODEL", "openai/gpt-oss-safeguard-20b")
 
 
 @dataclass(frozen=True)

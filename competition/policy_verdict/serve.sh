@@ -9,6 +9,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 model="$1"
 shift
+export SERVED_MODEL="$model"
 
 VLLM_SERVER_DEV_MODE=0 vllm serve "$model" \
   --port 8000 \
