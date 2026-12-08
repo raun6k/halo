@@ -1,4 +1,7 @@
-"""Stage C SFT on Modal: Halo's `sft` on 4x B200 at EP4, from the image's own Halo 1.3.0, with rows from sft_rows.py.
+"""Stage C SFT on Modal: Halo's `sft` on 4x B200 at EP4 with rows from sft_rows.py. It runs this checkout's Halo
+(`halo/`, `scripts/`, `jinja-templates/` mounted over the image's /workspace, where its editable install points) on
+the 1.3.0 image, not the image's own copy: 1.3.0
+masks the analysis channel of a harmony row under the `<|start|>assistant` marker, which the checkout trains.
 A run lives on the `halo-runs` Volume under /runs/<run>: its rows, the DatasetDict made from them, the config as run,
 the log and the merged bf16 checkpoint. `check` validates a run's config with Halo's parser on CPU; `train` trains;
 `push` uploads the merged checkpoint to a private HF repo from a CPU container. From this folder:
@@ -17,13 +20,15 @@ from pathlib import Path
 import modal
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = HERE.parent.parent / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja"
+ROOT = HERE.parent.parent
 CONFIG = HERE / "configs" / "stage-c-sft.yaml"
 IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 GPUS = 4
 MNT = Path("/mnt/halo")
 OPT = Path("/opt/policy_verdict")
-WORKSPACE = Path("/workspace")  # the image's own Halo 1.3.0
+HALO = Path("/workspace")
+TEMPLATE = HALO / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja"
+MARKER = "<|start|>assistant"
 LOSS = re.compile(r"'loss': '?([0-9.eE+-]+|nan|inf)'?")
 
 app = modal.App("policy-verdict-stage-c")
@@ -36,7 +41,7 @@ halo_image = (
     .run_commands("pip install --upgrade 'typing_extensions>=4.14' 'aiohttp>=3.12'")
     .env(
         {
-            "PYTHONPATH": str(WORKSPACE),
+            "PYTHONPATH": str(HALO),
             "CUDA_DEVICE_MAX_CONNECTIONS": "1",
             "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
             "HF_HOME": f"{MNT}/hf",
@@ -46,7 +51,9 @@ halo_image = (
         }
     )
     .add_local_file(CONFIG, str(OPT / "stage-c-sft.yaml"))
-    .add_local_file(TEMPLATE, str(OPT / "gpt-oss-harmony.jinja"))
+    .add_local_dir(ROOT / "halo", str(HALO / "halo"), ignore=["**/__pycache__"])
+    .add_local_dir(ROOT / "scripts", str(HALO / "scripts"), ignore=["**/__pycache__"])
+    .add_local_dir(ROOT / "jinja-templates", str(HALO / "jinja-templates"))
 )
 hub_image = modal.Image.debian_slim(python_version="3.12").pip_install("huggingface_hub>=1.0,<2")
 
@@ -103,7 +110,7 @@ def validate_config(path: Path) -> list[str]:
     from halo.configs.parser import HaloArgumentParser  # noqa: PLC0415
 
     training_args.is_torch_bf16_gpu_available = lambda: True
-    spec = importlib.util.spec_from_file_location("halo_sft_entry", WORKSPACE / "scripts" / "training" / "sft.py")
+    spec = importlib.util.spec_from_file_location("halo_sft_entry", HALO / "scripts" / "training" / "sft.py")
     sft = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = sft
     spec.loader.exec_module(sft)
@@ -125,17 +132,27 @@ def validate_config(path: Path) -> list[str]:
 
 
 def render_check(rows: list[dict]) -> list[str]:
-    """Render rows with the checkpoint's tokenizer and the image's harmony template, as the trainer does, and check
-    the effort line, the analysis channel and the marker the loss mask starts from."""
-    from transformers import AutoTokenizer  # noqa: PLC0415 - in the Halo image only
+    """Render rows with the checkpoint's tokenizer and the harmony template, as the trainer does, and label them with
+    the SFT collator's own span rules: each row must train its whole analysis channel and its verdict."""
+    import torch  # noqa: PLC0415 - in the Halo image only
+    from transformers import AutoConfig, AutoTokenizer, GenerationConfig  # noqa: PLC0415
 
-    template = (WORKSPACE / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja").read_text()
-    tokenizer = AutoTokenizer.from_pretrained("openai/gpt-oss-safeguard-20b")
-    notes = []
+    from halo.data.completion_spans import (  # noqa: PLC0415
+        PADDED_SPAN_POLICY,
+        mask_batch_to_completion_spans,
+        resolve_span_bounds,
+    )
+    from halo.data.turn_markers import resolve_eos_token_ids, tokenize_response_template  # noqa: PLC0415
+
+    model = "openai/gpt-oss-safeguard-20b"
+    tokenizer = AutoTokenizer.from_pretrained(model)
+    tokenizer.chat_template = TEMPLATE.read_text()
+    eos = resolve_eos_token_ids(tokenizer, AutoConfig.from_pretrained(model), GenerationConfig.from_pretrained(model))
+    marker = tokenize_response_template(MARKER, tokenizer)
+    bounds = resolve_span_bounds(tokenizer, marker, eos)
+    notes = [f"span bounds under {MARKER!r}: {bounds}; span policy {PADDED_SPAN_POLICY}"]
     for row in rows:
-        text = tokenizer.apply_chat_template(
-            row["messages"], chat_template=template, tokenize=False, reasoning_effort=row["reasoning_effort"]
-        )
+        text = tokenizer.apply_chat_template(row["messages"], tokenize=False, reasoning_effort=row["reasoning_effort"])
         assistant = row["messages"][-1]
         expected = (
             "<|start|>assistant<|channel|>analysis<|message|>" + assistant["thinking"] + "<|end|>"
@@ -145,7 +162,24 @@ def render_check(rows: list[dict]) -> list[str]:
             raise RuntimeError(f"row {row['id']} does not render as a trained harmony turn:\n{text[-600:]}")
         if row["messages"][0]["role"] == "system" and "<|start|>developer<|message|>" not in text:
             raise RuntimeError(f"row {row['id']}: the policy is not rendered as the developer message")
-        notes.append(f"{row['id']}: {len(tokenizer(text)['input_ids'])} tokens, renders as expected")
+        ids = torch.tensor([tokenizer(text, add_special_tokens=False)["input_ids"]])
+        labels = mask_batch_to_completion_spans(
+            {"input_ids": ids, "labels": ids.clone()},
+            marker,
+            eos,
+            False,
+            MARKER,
+            tokenizer=tokenizer,
+            span_bounds=bounds,
+        )["labels"][0]
+        trained = int((labels != -100).sum())
+        answer = len(tokenizer(expected, add_special_tokens=False)["input_ids"])
+        if trained < answer:
+            raise RuntimeError(
+                f"row {row['id']}: the collator trains {trained} tokens, but the analysis channel and verdict hold "
+                f"{answer}: the reasoning would not train"
+            )
+        notes.append(f"{row['id']}: {ids.shape[1]} tokens, {trained} trained (analysis + verdict {answer})")
     return notes
 
 
@@ -172,13 +206,13 @@ def prepare(run: str, overrides_text: str) -> tuple[Path, list[str]]:
         (MNT / sub).mkdir(parents=True, exist_ok=True)
     path = run_dir(run) / "config.yaml"
     path.write_text(yaml.safe_dump(run_config(run, parse_overrides(overrides_text)), sort_keys=False))
-    image_template = (WORKSPACE / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja").read_bytes()
-    local_template = (OPT / "gpt-oss-harmony.jinja").read_bytes()
-    if image_template != local_template:
+    from halo.data.completion_spans import SpanBounds  # noqa: PLC0415 - in the Halo image only
+
+    if "segment_closer" not in SpanBounds._fields:
         raise RuntimeError(
-            "the image's harmony template differs from the checkout's: the served render would not match"
+            f"{HALO}/halo is the image's Halo 1.3.0, not the checkout: the analysis channel would not train"
         )
-    notes = ["the image's harmony template matches the checkout's", *validate_config(path)]
+    notes = ["halo is the checkout's (SpanBounds has segment_closer)", *validate_config(path)]
     rows = [json.loads(line) for line in (run_dir(run) / "rows.jsonl").read_text().splitlines() if line]
     by_kind = {}
     for row in rows:
@@ -209,7 +243,7 @@ def train_remote(run: str, overrides: str, test_rows: int) -> dict:
     log_path = run_dir(run) / "train.log"
     command = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", str(path)]
     with log_path.open("w") as log:
-        process = subprocess.Popen(command, cwd=WORKSPACE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        process = subprocess.Popen(command, cwd=HALO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in process.stdout:
             sys.stdout.write(line)
             log.write(line)
