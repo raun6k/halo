@@ -35,8 +35,12 @@ job=$(hf jobs run --detach --flavor "$flavor" --timeout "$timeout" --secrets HF_
   bash /data/code/competition/policy_verdict/serve.sh "$model" "$1" | grep -o 'id=[0-9a-f]*' | head -1 | cut -d= -f2)
 echo "job $job: https://huggingface.co/jobs/${HF_BUCKET%%/*}/$job"
 hf jobs logs --follow "$job" || true
+# The log stream can end while the job still reports RUNNING; wait for a final stage before reading its output.
+while :; do
+  stage=$(hf jobs inspect "$job" | grep -o "'stage': '[A-Z]*'" | head -1 | cut -d"'" -f4)
+  case "$stage" in RUNNING|SCHEDULING|"") sleep 10 ;; *) break ;; esac
+done
 mkdir -p "$here/runs/$output"
 hf buckets sync "$bucket/runs/$output" "$here/runs/$output" -q
-stage=$(hf jobs inspect "$job" | grep -o "'stage': '[A-Z]*'" | head -1 | cut -d"'" -f4)
 echo "job $job: $stage"
 [ "$stage" = COMPLETED ]
