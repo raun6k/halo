@@ -141,16 +141,25 @@ def _append(path: Path, record: dict, lock: threading.Lock) -> None:
             f.flush()
 
 
+def read_jsonl(path: Path) -> list[dict]:
+    """Every row of a JSONL file. A torn last line, from a run killed mid-write, is skipped. Rows split on "\n" only:
+    `str.splitlines` also breaks at U+0085 and U+2028, which `ensure_ascii=False` writes raw inside a row."""
+    rows = []
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
 def done_ids(path: Path) -> set[str]:
-    """The ids already written to a JSONL output. A torn last line, from a run killed mid-write, is ignored."""
-    ids: set[str] = set()
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                ids.add(json.loads(line)["id"])
-            except (json.JSONDecodeError, KeyError, TypeError):
-                continue
-    return ids
+    """The ids already written to a JSONL output."""
+    if not path.is_file():
+        return set()
+    return {row["id"] for row in read_jsonl(path) if isinstance(row, dict) and "id" in row}
 
 
 def run_jsonl(

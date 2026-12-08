@@ -3,6 +3,7 @@ only when enough of them agree with the target it was written to. Eval items nee
 so judge 3 is asked only when judges 1 and 2 split."""
 
 from client import Client
+from openai import BadRequestError
 from verdict import Policy, chat_messages, grade
 
 JUDGES = ("judge_1", "judge_2", "judge_3")
@@ -10,8 +11,14 @@ JUDGES = ("judge_1", "judge_2", "judge_3")
 
 def ask_judge(client: Client, judge: str, item: dict, policy: Policy) -> dict:
     """One judge's answer and whether it agrees with the target: its verdict parses, and both the label and the
-    violated-rule set match. An answer that does not parse is a disagreement, not an error."""
-    answer = client.chat(judge, chat_messages(policy, item["content"]), tag=item["id"])
+    violated-rule set match. An answer that does not parse is a disagreement, not an error, and so is a provider
+    refusing the content outright (OpenAI's `cyber_policy`), which no retry changes."""
+    try:
+        answer = client.chat(judge, chat_messages(policy, item["content"]), tag=item["id"])
+    except BadRequestError as e:
+        if e.code != "cyber_policy":
+            raise
+        return {"answer": None, "parsed": False, "agrees": False, "refused": e.code}
     g = grade(answer, item["violation"], item["violated_rules"])
     return {"answer": answer, "parsed": g.parsed, "agrees": g.label_correct and g.rules_exact}
 

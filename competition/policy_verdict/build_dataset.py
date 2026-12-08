@@ -7,8 +7,9 @@ the target split sizes. The pilot is a small run with every judge asked on every
 
 import argparse
 import json
+import logging
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
@@ -16,12 +17,13 @@ from client import PRICES, PROVIDERS, ROLES, Client, run_jsonl
 from items import ItemSpec, generator_messages, parse_generated, plan_items
 from labels import JUDGES, is_kept, judge_item, train_rule_kept
 from policies import PolicySpec, parse_policy, plan_policies, writer_messages
+from splits import STAGE_D_RESERVE, drop_near_duplicates, frozen_row, hand_check_text, take_reserve
 from verdict import Policy, parse_verdict
 
 # Kept items wanted per split in the full build: the counts the report projects cost for.
 TARGETS = {"eval": 1000, "train": 4000, "stage_d_reserve": 1000, "validation": 300}
 ITEMS_PER_POLICY = 50  # in the full build, for projecting the policy writer's spend
-STEPS = ("policies", "items", "labels")
+STEPS = ("policies", "items", "labels", "freeze")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -194,12 +196,59 @@ def project_cost(policies: list[dict], every: list[dict], usage: list[dict]) -> 
     return lines
 
 
+def build_splits(out: Path, seed: int) -> str:
+    """Writes the kept, deduplicated rows to `out/frozen/<split>.jsonl`, with the Stage D reserve taken from train,
+    the dropped near duplicates beside them, and `out/hand_check.txt`. Returns the count of rows per split and slice.
+    Raises while any item is still unlabelled, since freezing then would silently drop it."""
+    policies = {p["id"]: p for p in read_jsonl(out / "policies.jsonl")}
+    items = read_jsonl(out / "items.jsonl")
+    labels = {r["id"]: r for r in read_jsonl(out / "labels.jsonl")}
+    unlabelled = [i["id"] for i in items if i["id"] not in labels]
+    if unlabelled:
+        raise RuntimeError(f"{len(unlabelled)} items have no label yet (first: {unlabelled[0]}); run the labels step")
+    kept = [frozen_row(i, policies[i["policy_id"]]) for i in items if labels[i["id"]]["kept"]]
+    rows, dropped = drop_near_duplicates(kept)
+    train, reserve = take_reserve([r for r in rows if r["split"] == "train"], STAGE_D_RESERVE, seed)
+    splits = {
+        "train": train,
+        "stage_d_reserve": reserve,
+        **{s: [r for r in rows if r["split"] == s] for s in ("validation", "eval")},
+    }
+    frozen = out / "frozen"
+    frozen.mkdir(exist_ok=True)
+    for name, split_rows in {**splits, "dropped_near_duplicates": dropped}.items():
+        text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in split_rows)
+        (frozen / f"{name}.jsonl").write_text(text, encoding="utf-8")
+    (out / "hand_check.txt").write_text(hand_check_text(train, seed), encoding="utf-8")
+
+    lines = [f"items {len(items)}, kept by the label check {len(kept)}, near duplicates dropped {len(dropped)}", ""]
+    slices = sorted({r["slice"] for r in rows})
+    lines.append(f"{'split':<16}{'rows':>6}{'target':>8}" + "".join(f"{s:>15}" for s in slices) + f"{'violating':>11}")
+    for name, split_rows in splits.items():
+        count = Counter(r["slice"] for r in split_rows)
+        violating = sum(r["violation"] for r in split_rows)
+        lines.append(
+            f"{name:<16}{len(split_rows):>6}{TARGETS[name]:>8}"
+            + "".join(f"{count[s]:>15}" for s in slices)
+            + f"{pct(violating, len(split_rows)):>11}"
+        )
+    return "\n".join(lines)
+
+
 def parse_counts(text: str) -> dict[str, int]:
     counts = {}
     for part in text.split(","):
         split, n = part.split("=")
         counts[split.strip()] = int(n)
     return counts
+
+
+def parse_steps(text: str) -> tuple[str, ...]:
+    steps = tuple(s.strip() for s in text.split(","))
+    unknown = set(steps) - set(STEPS)
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown steps {sorted(unknown)}; choose from {','.join(STEPS)}")
+    return steps
 
 
 def main() -> None:
@@ -210,20 +259,31 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--every-judge", action="store_true", help="ask all three judges on every item")
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--stop-after", choices=STEPS, default=STEPS[-1], help="the last step to run")
+    parser.add_argument(
+        "--steps",
+        type=parse_steps,
+        default=STEPS,
+        help=f"steps to run, in order, from {','.join(STEPS)} (default all)",
+    )
     args = parser.parse_args()
+    # The SDK logs each rate-limit or server-error retry at INFO; httpx's per-request lines would bury them.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     client = Client(usage_log=args.out / "usage.jsonl")
-    build_policies(client, args.out, args.policies, args.seed, args.workers)
-    if args.stop_after == "policies":
-        return
-    build_items(client, args.out, args.items_per_policy, args.seed, args.workers)
-    if args.stop_after == "items":
-        return
-    build_labels(client, args.out, args.every_judge, args.workers)
-    report = build_report(args.out)
-    (args.out / "report.txt").write_text(report + "\n")
-    sys.stdout.write(report + "\n")
+    if "policies" in args.steps:
+        build_policies(client, args.out, args.policies, args.seed, args.workers)
+    if "items" in args.steps:
+        build_items(client, args.out, args.items_per_policy, args.seed, args.workers)
+    if "labels" in args.steps:
+        build_labels(client, args.out, args.every_judge, args.workers)
+    # The report measures each judge on every item, so it means something only when all three were asked.
+    if "labels" in args.steps and args.every_judge:
+        report = build_report(args.out)
+        (args.out / "report.txt").write_text(report + "\n")
+        sys.stdout.write(report + "\n")
+    if "freeze" in args.steps:
+        sys.stdout.write(build_splits(args.out, args.seed) + "\n")
 
 
 if __name__ == "__main__":
