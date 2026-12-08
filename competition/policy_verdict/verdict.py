@@ -53,6 +53,14 @@ class Policy:
         if [r.id for r in self.rules] != expected:
             raise ValueError(f"rules must be numbered {expected}, got {[r.id for r in self.rules]}")
 
+    @classmethod
+    def from_dict(cls, d: dict) -> Policy:
+        """The inverse of `dataclasses.asdict`, which is how a policy is stored in JSONL."""
+        rules = tuple(
+            Rule(r["id"], r["title"], r["definition"], tuple(r["violates"]), tuple(r["allowed"])) for r in d["rules"]
+        )
+        return cls(d["name"], d["description"], rules)
+
     @property
     def rule_ids(self) -> frozenset[str]:
         return frozenset(r.id for r in self.rules)
@@ -98,7 +106,7 @@ class Verdict:
         return json.dumps({"violation": self.violation, "violated_rules": rules})
 
 
-def _json_object(text: str) -> object:
+def parse_json_object(text: str) -> object:
     text = text.strip()
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
     if fence:
@@ -117,7 +125,7 @@ def parse_verdict(text: str | None) -> tuple[Verdict | None, str]:
     if not text or not text.strip():
         return None, "empty"
     try:
-        obj = _json_object(text)
+        obj = parse_json_object(text)
     except json.JSONDecodeError:
         return None, "not json"
     if not isinstance(obj, dict) or set(obj) != {"violation", "violated_rules"}:
