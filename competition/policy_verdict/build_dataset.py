@@ -20,6 +20,7 @@ from policies import PolicySpec, parse_policy, plan_policies, writer_messages
 from splits import (
     STAGE_D_RESERVE,
     drop_near_duplicates,
+    drop_reviewed,
     drop_verdict_lookalikes,
     frozen_row,
     hand_check_text,
@@ -205,8 +206,10 @@ def project_cost(policies: list[dict], every: list[dict], usage: list[dict]) -> 
 
 def build_splits(out: Path, seed: int) -> str:
     """Writes the kept, deduplicated rows to `out/frozen/<split>.jsonl`, with the Stage D reserve taken from train,
-    the dropped verdict lookalikes and near duplicates beside them, and `out/hand_check.txt`. Returns the count of rows per split and slice.
-    Raises while any item is still unlabelled, since freezing then would silently drop it."""
+    the dropped verdict lookalikes, near duplicates and reviewed items beside them, and `out/hand_check.txt`. Returns
+    the count of rows per split and slice. Raises while any item is still unlabelled, since freezing then would
+    silently drop it. Items a hand review found ambiguous (`out/review_drops.jsonl`, one {id, reason} per line) are
+    dropped after the reserve is drawn, so a review never reshuffles the reserve."""
     policies = {p["id"]: p for p in read_jsonl(out / "policies.jsonl")}
     items = read_jsonl(out / "items.jsonl")
     labels = {r["id"]: r for r in read_jsonl(out / "labels.jsonl")}
@@ -217,22 +220,35 @@ def build_splits(out: Path, seed: int) -> str:
     no_lookalikes, lookalikes = drop_verdict_lookalikes(kept)
     rows, dropped = drop_near_duplicates(no_lookalikes)
     train, reserve = take_reserve([r for r in rows if r["split"] == "train"], STAGE_D_RESERVE, seed)
+    # Drawn before the review drops, so the hand-check sample stays the one already read.
+    hand_check = hand_check_text(train, seed)
+    review_file = out / "review_drops.jsonl"
+    reviewed = {r["id"]: r["reason"] for r in read_jsonl(review_file)} if review_file.is_file() else {}
+    held_out = [r for r in rows if r["split"] != "train"]
+    _, on_review = drop_reviewed(train + reserve + held_out, reviewed)
+    reviewed_ids = {r["id"] for r in on_review}
     splits = {
-        "train": train,
-        "stage_d_reserve": reserve,
-        **{s: [r for r in rows if r["split"] == s] for s in ("validation", "eval")},
+        "train": [r for r in train if r["id"] not in reviewed_ids],
+        "stage_d_reserve": [r for r in reserve if r["id"] not in reviewed_ids],
+        **{
+            s: [r for r in held_out if r["split"] == s and r["id"] not in reviewed_ids] for s in ("validation", "eval")
+        },
     }
     frozen = out / "frozen"
     frozen.mkdir(exist_ok=True)
-    dropped_files = {"dropped_verdict_lookalikes": lookalikes, "dropped_near_duplicates": dropped}
+    dropped_files = {
+        "dropped_verdict_lookalikes": lookalikes,
+        "dropped_near_duplicates": dropped,
+        "dropped_on_review": on_review,
+    }
     for name, split_rows in {**splits, **dropped_files}.items():
         text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in split_rows)
         (frozen / f"{name}.jsonl").write_text(text, encoding="utf-8")
-    (out / "hand_check.txt").write_text(hand_check_text(train, seed), encoding="utf-8")
+    (out / "hand_check.txt").write_text(hand_check, encoding="utf-8")
 
     lines = [
         f"items {len(items)}, kept by the label check {len(kept)}, train verdict lookalikes dropped {len(lookalikes)}, "
-        f"near duplicates dropped {len(dropped)}",
+        f"near duplicates dropped {len(dropped)}, dropped on review {len(on_review)}",
         "",
     ]
     slices = sorted({r["slice"] for r in rows})

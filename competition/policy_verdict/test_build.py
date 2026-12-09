@@ -303,11 +303,27 @@ def test_build_splits_freezes_kept_rows_and_refuses_unlabelled(tmp_path: Path, m
         "eval": 5,
         "dropped_verdict_lookalikes": 1,
         "dropped_near_duplicates": 0,
+        "dropped_on_review": 0,
     }
     assert frozen["dropped_verdict_lookalikes"][0]["id"] == "train-p000-i004"
     assert all(Policy.from_dict(r["policy"]) == policy(2) for r in frozen["eval"])
     assert not any(r["id"].endswith("i005") for rows in frozen.values() for r in rows)
-    assert (tmp_path / "hand_check.txt").read_text().count("=== ") == 2
+    hand_check = (tmp_path / "hand_check.txt").read_text()
+    assert hand_check.count("=== ") == 2
+
+    # A review drop removes the row from its split only: the reserve and the hand-check sample stay as they were.
+    dropped_id = frozen["train"][0]["id"]
+    write_jsonl(tmp_path / "review_drops.jsonl", [{"id": dropped_id, "reason": "ambiguous"}])
+    build_dataset.build_splits(tmp_path, seed=0)
+    reviewed = {p.stem: [json.loads(x) for x in p.read_text().splitlines()] for p in (tmp_path / "frozen").iterdir()}
+    assert [r["id"] for r in reviewed["train"]] == [r["id"] for r in frozen["train"][1:]]
+    assert reviewed["stage_d_reserve"] == frozen["stage_d_reserve"]
+    assert reviewed["dropped_on_review"] == [{"id": dropped_id, "split": "train", "reason": "ambiguous"}]
+    assert (tmp_path / "hand_check.txt").read_text() == hand_check
+
+    write_jsonl(tmp_path / "review_drops.jsonl", [{"id": "train-p000-i999", "reason": "ambiguous"}])
+    with pytest.raises(ValueError, match="reviewed ids not in the frozen rows"):
+        build_dataset.build_splits(tmp_path, seed=0)
 
 
 def test_hand_check_text_shows_rules_content_and_target() -> None:

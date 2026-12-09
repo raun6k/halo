@@ -34,6 +34,17 @@ def drop_verdict_lookalikes(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return kept, dropped
 
 
+def drop_reviewed(rows: list[dict], reviewed: dict[str, str]) -> tuple[list[dict], list[dict]]:
+    """(kept rows, dropped records). Drops each row whose id a hand review found ambiguous, keyed id -> reason.
+    Raises on a reviewed id no row holds, which would mean the review names an item that is not frozen."""
+    missing = set(reviewed) - {r["id"] for r in rows}
+    if missing:
+        raise ValueError(f"reviewed ids not in the frozen rows: {sorted(missing)}")
+    kept = [r for r in rows if r["id"] not in reviewed]
+    dropped = [{"id": r["id"], "split": r["split"], "reason": reviewed[r["id"]]} for r in rows if r["id"] in reviewed]
+    return kept, dropped
+
+
 def drop_near_duplicates(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     """(kept rows, dropped records). Rows are taken held-out splits first, then by id, and a row is dropped when it
     is a near duplicate of a row already kept: within one split, or a train row near a validation or eval row."""
