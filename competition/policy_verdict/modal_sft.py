@@ -213,7 +213,9 @@ def prepare(run: str, overrides_text: str) -> tuple[Path, list[str]]:
             f"{HALO}/halo is the image's Halo 1.3.0, not the checkout: the analysis channel would not train"
         )
     notes = ["halo is the checkout's (SpanBounds has segment_closer)", *validate_config(path)]
-    rows = [json.loads(line) for line in (run_dir(run) / "rows.jsonl").read_text().splitlines() if line]
+    # "\n" only: str.splitlines also breaks at the U+2028 that a row may hold raw.
+    text = (run_dir(run) / "rows.jsonl").read_text(encoding="utf-8")
+    rows = [json.loads(line) for line in text.split("\n") if line]
     by_kind = {}
     for row in rows:
         by_kind.setdefault((row["reasoning_effort"], row["source"]), row)

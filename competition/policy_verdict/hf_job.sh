@@ -25,6 +25,10 @@ model="${MODEL:-openai/gpt-oss-safeguard-20b}"
 
 hf buckets sync "$here" "$bucket/code/competition/policy_verdict" --include '*.py' --include '*.sh' --exclude 'runs/*' --exclude '__pycache__/*' -q
 hf buckets cp "$root/jinja-templates/gpt-oss/gpt-oss-harmony.jinja" "$bucket/code/jinja-templates/gpt-oss/gpt-oss-harmony.jinja" -q
+# The checkout's Halo, for the eval client (eval_env.py and the policy_verdict environment); the server never imports it.
+for d in halo scripts; do
+  hf buckets sync "$root/$d" "$bucket/code/$d" --include '*.py' --exclude '__pycache__/*' -q
+done
 IFS=',' read -ra dirs <<< "$inputs"
 for d in "${dirs[@]}"; do
   [ -n "$d" ] && hf buckets sync "$here/runs/$d" "$bucket/runs/$d" --include '*.jsonl' -q
