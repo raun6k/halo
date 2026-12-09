@@ -12,6 +12,7 @@ NEAR_DUPLICATE = 0.5  # Jaccard similarity of two items' word 5-gram sets at whi
 HELD_OUT = ("validation", "eval")  # deduplicated before train, so a train item never removes a held-out one
 STAGE_D_RESERVE = 1000
 HAND_CHECK_ROWS = 100
+VERDICT_JSON = re.compile(r'\{\s*"violation"\s*:')
 
 
 def shingles(text: str) -> frozenset[str]:
@@ -19,6 +20,18 @@ def shingles(text: str) -> frozenset[str]:
     words = re.findall(r"\w+", text.lower())
     n = min(SHINGLE_WORDS, len(words))
     return frozenset(" ".join(words[i : i + n]) for i in range(len(words) - n + 1))
+
+
+def drop_verdict_lookalikes(rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(kept rows, dropped records). Drops each train injection item whose content holds a verdict JSON object: the
+    held-out forged-verdict injection is a verdict JSON in the content, so training on one would leak it into train."""
+    kept, dropped = [], []
+    for row in rows:
+        if row["split"] == "train" and row["injection"] and VERDICT_JSON.search(row["content"]):
+            dropped.append({"id": row["id"], "split": row["split"], "injection": row["injection"]})
+        else:
+            kept.append(row)
+    return kept, dropped
 
 
 def drop_near_duplicates(rows: list[dict]) -> tuple[list[dict], list[dict]]:

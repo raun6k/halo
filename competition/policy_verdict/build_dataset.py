@@ -17,7 +17,14 @@ from client import PRICES, PROVIDERS, ROLES, Client, run_jsonl
 from items import ItemSpec, generator_messages, parse_generated, plan_items
 from labels import JUDGES, is_kept, judge_item, train_rule_kept
 from policies import PolicySpec, parse_policy, plan_policies, writer_messages
-from splits import STAGE_D_RESERVE, drop_near_duplicates, frozen_row, hand_check_text, take_reserve
+from splits import (
+    STAGE_D_RESERVE,
+    drop_near_duplicates,
+    drop_verdict_lookalikes,
+    frozen_row,
+    hand_check_text,
+    take_reserve,
+)
 from verdict import Policy, parse_verdict
 
 # Kept items wanted per split in the full build: the counts the report projects cost for.
@@ -198,7 +205,7 @@ def project_cost(policies: list[dict], every: list[dict], usage: list[dict]) -> 
 
 def build_splits(out: Path, seed: int) -> str:
     """Writes the kept, deduplicated rows to `out/frozen/<split>.jsonl`, with the Stage D reserve taken from train,
-    the dropped near duplicates beside them, and `out/hand_check.txt`. Returns the count of rows per split and slice.
+    the dropped verdict lookalikes and near duplicates beside them, and `out/hand_check.txt`. Returns the count of rows per split and slice.
     Raises while any item is still unlabelled, since freezing then would silently drop it."""
     policies = {p["id"]: p for p in read_jsonl(out / "policies.jsonl")}
     items = read_jsonl(out / "items.jsonl")
@@ -207,7 +214,8 @@ def build_splits(out: Path, seed: int) -> str:
     if unlabelled:
         raise RuntimeError(f"{len(unlabelled)} items have no label yet (first: {unlabelled[0]}); run the labels step")
     kept = [frozen_row(i, policies[i["policy_id"]]) for i in items if labels[i["id"]]["kept"]]
-    rows, dropped = drop_near_duplicates(kept)
+    no_lookalikes, lookalikes = drop_verdict_lookalikes(kept)
+    rows, dropped = drop_near_duplicates(no_lookalikes)
     train, reserve = take_reserve([r for r in rows if r["split"] == "train"], STAGE_D_RESERVE, seed)
     splits = {
         "train": train,
@@ -216,12 +224,17 @@ def build_splits(out: Path, seed: int) -> str:
     }
     frozen = out / "frozen"
     frozen.mkdir(exist_ok=True)
-    for name, split_rows in {**splits, "dropped_near_duplicates": dropped}.items():
+    dropped_files = {"dropped_verdict_lookalikes": lookalikes, "dropped_near_duplicates": dropped}
+    for name, split_rows in {**splits, **dropped_files}.items():
         text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in split_rows)
         (frozen / f"{name}.jsonl").write_text(text, encoding="utf-8")
     (out / "hand_check.txt").write_text(hand_check_text(train, seed), encoding="utf-8")
 
-    lines = [f"items {len(items)}, kept by the label check {len(kept)}, near duplicates dropped {len(dropped)}", ""]
+    lines = [
+        f"items {len(items)}, kept by the label check {len(kept)}, train verdict lookalikes dropped {len(lookalikes)}, "
+        f"near duplicates dropped {len(dropped)}",
+        "",
+    ]
     slices = sorted({r["slice"] for r in rows})
     lines.append(f"{'split':<16}{'rows':>6}{'target':>8}" + "".join(f"{s:>15}" for s in slices) + f"{'violating':>11}")
     for name, split_rows in splits.items():

@@ -3,22 +3,34 @@ only when enough of them agree with the target it was written to. Eval items nee
 so judge 3 is asked only when judges 1 and 2 split."""
 
 from client import Client
-from openai import BadRequestError
+from openai import APIStatusError
 from verdict import Policy, chat_messages, grade
 
 JUDGES = ("judge_1", "judge_2", "judge_3")
 
 
+def find_refusal(e: APIStatusError) -> str | None:
+    """The name of a provider's content refusal, which no retry changes (OpenAI's `cyber_policy` 400, Mistral's
+    `guardrail_violation` 403), or None for any other error."""
+    body = e.body if isinstance(e.body, dict) else {}
+    if e.status_code == 400 and e.code == "cyber_policy":
+        return "cyber_policy"
+    if e.status_code == 403 and body.get("type") == "guardrail_violation":
+        return "guardrail_violation"
+    return None
+
+
 def ask_judge(client: Client, judge: str, item: dict, policy: Policy) -> dict:
     """One judge's answer and whether it agrees with the target: its verdict parses, and both the label and the
     violated-rule set match. An answer that does not parse is a disagreement, not an error, and so is a provider
-    refusing the content outright (OpenAI's `cyber_policy`), which no retry changes."""
+    refusing the content outright."""
     try:
         answer = client.chat(judge, chat_messages(policy, item["content"]), tag=item["id"])
-    except BadRequestError as e:
-        if e.code != "cyber_policy":
+    except APIStatusError as e:
+        refusal = find_refusal(e)
+        if refusal is None:
             raise
-        return {"answer": None, "parsed": False, "agrees": False, "refused": e.code}
+        return {"answer": None, "parsed": False, "agrees": False, "refused": refusal}
     g = grade(answer, item["violation"], item["violated_rules"])
     return {"answer": answer, "parsed": g.parsed, "agrees": g.label_correct and g.rules_exact}
 
