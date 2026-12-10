@@ -34,6 +34,7 @@ PROVIDERS = {
     "openai": Provider(None, "OPENAI_API_KEY", 100.0),
     "mistral": Provider("https://api.mistral.ai/v1", "MISTRAL_API_KEY", 100.0),
     "openrouter": Provider("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", 15.0),
+    "baseten": Provider("https://inference.baseten.co/v1", "BASETEN_API_KEY", 200.0),
 }
 
 # Role -> (provider, model). The choice and its reasons are in the project README, "Decisions on record".
@@ -192,7 +193,9 @@ def usage_summary(path: Path = USAGE_LOG) -> str:
     """Calls, tokens and estimated spend per provider and model, with each provider's share of its credit."""
     rows: dict[tuple[str, str], list[int]] = {}
     if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8").split("\n"):
+            if not line:
+                continue
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:

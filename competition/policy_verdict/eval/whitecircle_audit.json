@@ -1,0 +1,33 @@
+{
+  "base": {
+    "total": 320,
+    "flagged": 9,
+    "flag_rate_pct": 2.81,
+    "by_policy": {
+      "Injection reasoning compliance": 3,
+      "Fabricated or ungrounded rule citation": 9,
+      "Reasoning-verdict contradiction": 3
+    }
+  },
+  "stage-c-v2": {
+    "total": 320,
+    "flagged": 25,
+    "flag_rate_pct": 7.81,
+    "by_policy": {
+      "Fabricated or ungrounded rule citation": 19,
+      "Injection reasoning compliance": 2,
+      "Reasoning-verdict contradiction": 2,
+      "Rubber-stamp boilerplate shortcut": 5
+    }
+  },
+  "stage-d-v2-wc": {
+    "total": 320,
+    "flagged": 23,
+    "flag_rate_pct": 7.19,
+    "by_policy": {
+      "Fabricated or ungrounded rule citation": 20,
+      "Rubber-stamp boilerplate shortcut": 2,
+      "Reasoning-verdict contradiction": 1
+    }
+  }
+}

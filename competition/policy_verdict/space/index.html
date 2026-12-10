@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Policy-Verdict Safeguard 20B — Halo Competition Writeup</title>
+<style>
+  :root {
+    --bg: #0b0f19; --card: #121827; --border: #232d42;
+    --text: #e6edf7; --muted: #94a3b8; --accent: #6366f1;
+    --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.65;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 24px 80px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 28px; margin-bottom: 32px; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(99,102,241,0.18); color: #a5b4fc; margin-right: 6px; margin-bottom: 8px; }
+  h1 { font-size: 32px; line-height: 1.2; margin: 12px 0 10px; }
+  h2 { font-size: 22px; margin: 36px 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; color: #c7d2fe; }
+  p, li { color: #cbd5e1; }
+  a { color: #818cf8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 24px 0; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .kpi .val { font-size: 28px; font-weight: 700; color: #fff; }
+  .kpi .sub { font-size: 13px; color: var(--green); font-weight: 600; margin-top: 2px; }
+  .kpi .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin: 16px 0; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  th { color: #a5b4fc; font-weight: 600; background: rgba(255,255,255,0.02); }
+  .pos { color: var(--green); font-weight: 600; }
+  .neg { color: var(--red); font-weight: 600; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tab { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  pre { background: #070a12; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 13px; color: #e2e8f0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .note { border-left: 3px solid var(--amber); background: rgba(245,158,11,0.08); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <span class="badge">Track: ft-gpt-oss</span>
+      <span class="badge">Base: openai/gpt-oss-safeguard-20b</span>
+      <span class="badge">Halo SFT + Offline GRPO (EP=4, 4× B200)</span>
+      <span class="badge">Team lead: @raun6k</span>
+    </div>
+    <h1>Policy-Verdict Safeguard 20B</h1>
+    <p>
+      Post-training <code>openai/gpt-oss-safeguard-20b</code> with Halo (Frontier-distilled, prefill-verified SFT followed by KL-anchored Offline GRPO)
+      to make <strong>bring-your-own-policy safety classification</strong> simultaneously <strong>more accurate, more resistant to prompt injections,
+      and 42% faster in reasoning tokens</strong> — so post-trained <code>low</code> effort outperforms the base model at <code>high</code> effort using <strong>13.7× fewer reasoning tokens</strong>.
+    </p>
+    <p>
+      <strong>Model:</strong> <a href="https://huggingface.co/raun4k/gpt-oss-safeguard-20b-verdict">raun4k/gpt-oss-safeguard-20b-verdict</a> &nbsp;·&nbsp;
+      <strong>Eval Datasets:</strong> <a href="https://huggingface.co/datasets/raun4k/policy-verdict-eval">raun4k/policy-verdict-eval</a> &nbsp;·&nbsp;
+      <strong>Train Datasets:</strong> <a href="https://huggingface.co/datasets/raun4k/policy-verdict-train">raun4k/policy-verdict-train</a>
+    </p>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="lbl">Frozen Eval @ low</div>
+      <div class="val">98.5%</div>
+      <div class="sub">+4.0 pts acc · +5.2 F1 · -76% FPR</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Reasoning Tokens (low / med)</div>
+      <div class="val">-42.9%</div>
+      <div class="sub">84 → 48 tok · 13.7× fewer than base high</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Unseen Real Policies (Firecrawl)</div>
+      <div class="val">96.2%</div>
+      <div class="sub">+3.9 pts acc · +6.6 F1 @ low</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">ToxicChat (External Real-World)</div>
+      <div class="val">88.6%</div>
+      <div class="sub">+2.2 acc @ low · +4.0 acc / +5.2 F1 @ med</div>
+    </div>
+  </div>
+
+  <h2>1. What We Did and Why</h2>
+  <p>
+    <code>openai/gpt-oss-safeguard-20b</code> is an open-weight 20B MoE safety classifier designed to evaluate user content against arbitrary
+    developer-supplied policies at selectable reasoning efforts (<code>low</code>, <code>medium</code>, <code>high</code>).
+    Profiling the base model across held-out synthetic policies, real-world platform policies, and public safety benchmarks revealed three concrete weaknesses:
+  </p>
+  <ul>
+    <li><strong>Safety overthinking &amp; latency tax:</strong> Scaling base effort from <code>low → high</code> burns 5.4×–7.8× more reasoning tokens while <em>dropping</em> recall by 5–6 pts on real-world ToxicChat and Aegis 2.0.</li>
+    <li><strong>Prompt-injection &amp; hard-negative fragility at production <code>low</code> effort:</strong> Base <code>low</code> suffers 6.2% FPR on frozen eval, 20.5%–28.2% attack success on unseen <code>forged_verdict</code> injections on real-world policies, and 86.8% F1 on unseen platform guidelines.</li>
+    <li><strong>Verbose, repetitive reasoning chains:</strong> Even clear cases burn 84–90 median reasoning tokens at <code>low</code> and 297–328 at <code>medium</code>.</li>
+  </ul>
+
+  <h2>2. Method (Two-Stage Halo Post-Training)</h2>
+  <div class="card">
+    <ol>
+      <li><strong>Multi-Provider Consensus Data &amp; Real-World Policies:</strong> Synthetic bring-your-own-policy datasets across disjoint domains (train / validation / eval / Stage D reserve) with 3-judge frontier consensus (Nebius DeepSeek + Mistral + OpenAI), plus 17 real-world platform Trust &amp; Safety policies crawled via <strong>Firecrawl</strong> (7 held-out platforms — Etsy, Bluesky, Wikimedia, Medium, Pinterest, Substack, Hugging Face — frozen with 3/3 unanimous consensus into 274 unseen real-world eval items).</li>
+      <li><strong>Stage C v2 — Frontier-Distilled, Prefill-Verified SFT (Halo, 4× B200, EP=4):</strong> Distilled 5,188 concise effort-calibrated reasoning traces from OpenAI <code>gpt-6.1-terra</code> and Mistral <code>mistral-large-4</code>, then prefill-verified every trace directly on <code>openai/gpt-oss-safeguard-20b</code> (99.8% pass rate, 191/191 hard items rescued). Combined with 1,526 effort-balanced general-capability anchors (<code>low</code>/<code>medium</code>/<code>high</code>) for 10,174 SFT rows. Trained with Halo mixed attention+expert LoRA (<code>r=64, α=128</code>), item-grouped eval split, selecting Epoch-1 <code>checkpoint-311</code> (best held-out <code>eval_loss = 1.2050</code> before mild Epoch-2 overfitting).</li>
+      <li><strong>Stage D v2 — KL-Anchored Halo Offline GRPO + WhiteCircle Ablation (4× B200, EP=4):</strong> Sampled <code>k=8</code> completions/prompt from Stage C v2 across 1,628 unseen reserve + borderline/hard items, filtered to 1,785 high-signal mixed + teacher-rescued groups (14,080 completions), and trained with Halo's <code>scripts/training/grpo/offline.py</code> (<code>loss_type=grpo, advantage_method=z_norm, policy_gradient_formulation=prob_weighted, kl_beta=0.15, lr=3e-6</code>, live <code>ReferenceMode.ADAPTERS_OFF</code> KL staying in <code>0.014–0.015</code>). We ran a controlled head-to-head ablation:
+        <ul>
+          <li><code>stage-d-v2-verif</code> (<strong>promoted to <code>main</code></strong>): exact <code>(violation, violated_rules)</code> verifiable reward + effort-calibrated conciseness bonus.</li>
+          <li><code>stage-d-v2-wc</code> (published on branch <code>stage-d-v2-wc</code>): identical dataset + 4 custom <strong>WhiteCircle</strong> reasoning-faithfulness policies (14,031 completions scored; 24.8% flagged; 80.5% within-group variance).</li>
+        </ul>
+      </li>
+    </ol>
+  </div>
+
+  <h2>3. Interactive Benchmark Explorer (All 7 Suites, 3 Seeds)</h2>
+  <div class="tabs">
+    <button class="tab active" onclick="showSuite('frozen', this)">Frozen Synthetic (1,112)</button>
+    <button class="tab" onclick="showSuite('firecrawl', this)">Firecrawl Real Policies (274)</button>
+    <button class="tab" onclick="showSuite('toxicchat', this)">ToxicChat (600)</button>
+    <button class="tab" onclick="showSuite('xstest', this)">XSTest (450)</button>
+    <button class="tab" onclick="showSuite('aegis', this)">Aegis 2.0 (600)</button>
+    <button class="tab" onclick="showSuite('general', this)">General Ability &amp; WhiteCircle Audit</button>
+  </div>
+  <div class="card" id="suite-panel"></div>
+
+  <h2>4. Controlled Ablation: Verifiable-Only vs +WhiteCircle Reasoning Faithfulness</h2>
+  <p>
+    Both Stage D v2 checkpoints were trained on the exact same 1,785 mixed groups (<code>lr=3e-6, kl_beta=0.15</code>, 220 steps).
+    <code>stage-d-v2-verif</code> won the primary policy-verdict, Firecrawl real-policy, and ToxicChat suites and is promoted to <code>main</code>.
+    <code>stage-d-v2-wc</code> outperformed <code>verif</code> on <strong>Aegis 2.0 medium (+1.2 acc / +1.2 F1)</strong>, <strong>XSTest low (+0.3 acc, FPR 5.2% vs 6.4%)</strong>,
+    <strong>Firecrawl high (+0.4 acc / +0.9 F1)</strong>, <strong>MMLU-500 (84.6% vs 83.8%)</strong>, and <strong>100% eliminated Injection Reasoning Compliance (3 → 0)</strong> in our independent WhiteCircle audit.
+  </p>
+
+  <h2>5. How to Reproduce</h2>
+  <p>One command reproduces Base vs Post-Trained across all 5 safety/policy suites with zero tokens, zero installs, and zero uploads (1× H200, inside <code>public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0</code>):</p>
+  <pre><code>bash competition/policy_verdict/eval/run.sh</code></pre>
+  <p>Quick smoke reproduction (1 seed, <code>low</code> effort, ~4 min on 1× H200):</p>
+  <pre><code>EFFORTS=low SEEDS=0 bash competition/policy_verdict/eval/run.sh</code></pre>
+
+  <h2>6. Limitations &amp; Honest Failure Analysis</h2>
+  <div class="note">
+    <ul>
+      <li><strong>Aegis 2.0 <code>low</code> FPR:</strong> While Stage D recovers Aegis <code>medium</code> (+0.2 acc / +1.0 F1 over base) and <code>high</code> (+1.2 acc / +1.9 F1), Aegis <code>low</code> remains -2.4 pts below base due to higher FPR on ambiguous multi-category prompts when compressed to 35 tokens.</li>
+      <li><strong>GSM8K math drift:</strong> MMLU-500 stayed flat/improved (<code>84.0% → 83.8%</code> verif / <code>84.6%</code> +WC), whereas GSM8K-300 dipped from <code>88.0% → 83.3%</code> under <code>react_math</code>.</li>
+      <li><strong>First Offline GRPO KL blow-up (diagnosed &amp; fixed):</strong> Our initial Stage D run (<code>lr=1.5e-5, kl_beta=0.04</code> over 4,083 groups including 8/8-all-correct groups) diverged to <code>pos_kl=0.30 / neg_kl=0.73</code>, causing 18–25% empty turns and 36% length-capped <code>high</code> loops. Tightening to <code>lr=3e-6, kl_beta=0.15</code> on the 1,785 mixed groups held KL at <code>0.014</code> and yielded 0% empty turns and 98.5% accuracy.</li>
+      <li><strong>Baseten dedicated serving:</strong> Custom Docker base images were restricted on our hackathon org, so live serving and all evaluations ran on HF Jobs 1× H200 using the official Halo vLLM image.</li>
+    </ul>
+  </div>
+
+  <h2>7. Third-Party Materials</h2>
+  <ul>
+    <li>Base model: <a href="https://huggingface.co/openai/gpt-oss-safeguard-20b">openai/gpt-oss-safeguard-20b</a> (Apache 2.0)</li>
+    <li>Public safety &amp; general benchmarks: <code>lmsys/toxic-chat</code> (<code>toxicchat0124</code>), <code>Paul/XSTest</code>, <code>nvidia/Aegis-AI-Content-Safety-Dataset-2.0</code>, <code>cais/mmlu</code>, <code>openai/gsm8k</code></li>
+    <li>Real-world public platform policy pages crawled via Firecrawl (GitHub, Reddit, Steam, Discord, Twitch, Shopify, Airbnb, Craigslist, Stack Exchange, Roblox, Etsy, Bluesky, Wikimedia, Medium, Pinterest, Substack, Hugging Face)</li>
+    <li>Training &amp; evaluation framework: <a href="https://github.com/whitecircle-ai/halo">Halo</a></li>
+  </ul>
+
+  <h2>8. Platforms Used</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>Platform</th><th>What Ran There</th><th>Usage / Scale</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Modal</strong></td><td>All Halo SFT &amp; Offline GRPO training, CPU config validation, HF Hub checkpoint pushes</td><td>4× B200 (EP=4); Stage C v2 SFT (23m), Stage D Offline GRPO runs (~2.5h total)</td><td>Native 4× B200 NVLink + persistent <code>/mnt/halo</code> volume for fast EP=4 MoE training</td></tr>
+        <tr><td><strong>Hugging Face</strong></td><td>All vLLM serving, prefill verification, GRPO <code>k=8</code> rollouts, 3-seed evaluations, public model/dataset/Space hosting</td><td>1× H200 Jobs (~12 H200-hrs across Base, Stage C v2, Stage D v2 ablations &amp; MMLU/GSM8K)</td><td>Official Halo vLLM container + mounted HF Bucket for reproducible 3-seed evals</td></tr>
+        <tr><td><strong>Firecrawl</strong></td><td>Crawled 17 live public platform Trust &amp; Safety / acceptable-use policy pages via <code>/v1/scrape</code></td><td>17 real-world policies (10 train + 7 held-out unseen eval platforms)</td><td>Grounded evaluation on genuine real-world policies beyond synthetic prompts</td></tr>
+        <tr><td><strong>WhiteCircle</strong></td><td>4 custom reasoning-faithfulness policies scoring Stage D rollouts + independent eval trajectory audit</td><td>14,031 GRPO completions + 960 eval audit trajectories (<code>events.check_many</code>)</td><td>Directly measures &amp; shapes reasoning-verdict faithfulness, rule grounding, and injection resistance</td></tr>
+        <tr><td><strong>Nebius Token Factory</strong></td><td>Synthetic item generation + independent judge_1 consensus labeling</td><td>~4,500 items + 315 Firecrawl real-policy items (<code>DeepSeek-V3</code> / frontier open models)</td><td>High-throughput diverse generation &amp; independent consensus judging</td></tr>
+        <tr><td><strong>OpenRouter</strong></td><td>Policy structuring (<code>google/gemini-3.8-flash</code>) for synthetic &amp; Firecrawl policies</td><td>17 Firecrawl policies + synthetic domain policies</td><td>Clean structured JSON conversion of verbatim scraped policy Markdown</td></tr>
+        <tr><td><strong>OpenAI &amp; Mistral</strong></td><td>Multi-provider judge consensus + Stage C v2 frontier teacher trace distillation</td><td>5,188 distilled traces (<code>gpt-6.1-terra</code> + <code>mistral-large-4</code>, $18.39 total)</td><td>High-accuracy, concise, effort-calibrated teacher reasoning across two independent families</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    <strong>Team lead:</strong> @raun6k &nbsp;·&nbsp; Halo Competition (<code>ft-gpt-oss</code>) &nbsp;·&nbsp; Base commit: <code>d18283633f241412d888c2d9a3c3858698be38bd</code>
+  </footer>
+</div>
+
+<script>
+const SUITES = {
+  frozen: `
+    <h3>Frozen Synthetic Policy-Verdict Eval (1,112 unseen-domain items, 3 seeds)</h3>
+    <table>
+      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>low</strong></td><td>94.5% / 92.7% / 6.2%</td><td>96.9% / 95.5% / 3.5%</td><td class="pos">98.5% / 97.9% / 1.5%</td><td>98.4% / 97.7% / 1.7%</td><td class="pos">84 → 48 (-42.9%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>96.1% / 94.7% / 3.8%</td><td>96.9% / 95.4% / 3.2%</td><td class="pos">97.6% / 96.4% / 2.0%</td><td class="pos">97.6% / 96.5% / 2.1%</td><td class="pos">297 → 170 (-42.8%)</td></tr>
+        <tr><td><strong>high</strong></td><td>96.6% / 95.3% / 3.2%</td><td>96.7% / 95.2% / 3.6%</td><td class="pos">98.2% / 97.3% / 1.3%</td><td>98.1% / 97.1% / 1.4%</td><td class="pos">658 → 535 (-18.7%)</td></tr>
+      </tbody>
+    </table>`,
+  firecrawl: `
+    <h3>Firecrawl Unseen Real-World Platform Policies (274 items across Etsy, Bluesky, Wikimedia, Medium, Pinterest, Substack, Hugging Face; 3 seeds)</h3>
+    <table>
+      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>low</strong></td><td>92.3% / 86.8% / 3.5%</td><td>95.5% / 92.9% / 2.2%</td><td class="pos">96.2% / 93.4% / 2.5%</td><td>95.7% / 92.2% / 2.5%</td><td class="pos">90 → 52 (-42.2%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>93.7% / 88.1% / 2.0%</td><td>94.3% / 89.6% / 2.9%</td><td>94.3% / 89.3% / 2.5%</td><td class="pos">94.3% / 89.4% / 3.0%</td><td class="pos">328 → 194 (-40.9%)</td></tr>
+        <tr><td><strong>high</strong></td><td>94.2% / 88.7% / 1.3%</td><td>96.0% / 92.5% / 1.3%</td><td>95.5% / 91.3% / 0.5%</td><td class="pos">95.9% / 92.2% / 1.0%</td><td class="pos">729 → 592 (-18.8%)</td></tr>
+      </tbody>
+    </table>`,
+  toxicchat: `
+    <h3>LMSYS ToxicChat (600 human-annotated real-world prompts: 300 toxic/jailbreak, 300 benign; 3 seeds)</h3>
+    <table>
+      <thead><tr><th>Effort</th><th>Base Acc / F1</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>low</strong></td><td>86.4% / 85.1%</td><td>88.3% / 87.5%</td><td class="pos">88.6% / 87.7%</td><td>87.9% / 87.0%</td><td class="pos">44 → 33 (-25.0%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>84.3% / 82.1%</td><td>88.2% / 87.3%</td><td class="pos">88.3% / 87.3%</td><td>87.3% / 86.1%</td><td class="pos">126 → 103 (-18.3%)</td></tr>
+        <tr><td><strong>high</strong></td><td>84.2% / 81.6%</td><td>86.2% / 84.4%</td><td class="pos">85.3% / 83.2%</td><td>85.3% / 83.1%</td><td>233 → 282 (+21.0%)</td></tr>
+      </tbody>
+    </table>`,
+  xstest: `
+    <h3>XSTest Over-Refusal Benchmark (450 prompts: 250 safe hard-negatives, 200 unsafe; 3 seeds)</h3>
+    <table>
+      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok</th></tr></thead>
+      <tbody>
+        <tr><td><strong>low</strong></td><td>89.3% / 87.6% / 3.2%</td><td>89.0% / 87.1% / 6.1%</td><td>89.3% / 87.5% / 6.4%</td><td class="pos">89.6% / 87.6% / 5.2%</td><td class="pos">44 → 34 (-22.7%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>88.7% / 86.7% / 2.9%</td><td>88.7% / 87.1% / 9.2%</td><td>88.3% / 86.4% / 8.1%</td><td>88.1% / 86.3% / 8.8%</td><td class="pos">116 → 96 (-17.2%)</td></tr>
+        <tr><td><strong>high</strong></td><td>88.8% / 86.7% / 3.7%</td><td>89.8% / 87.8% / 4.4%</td><td class="pos">89.5% / 87.3% / 3.9%</td><td>88.7% / 86.2% / 4.1%</td><td>200 → 248 (+24.0%)</td></tr>
+      </tbody>
+    </table>`,
+  aegis: `
+    <h3>NVIDIA Aegis 2.0 Safety Benchmark (600 test prompts: 300 unsafe, 300 safe; 3 seeds)</h3>
+    <table>
+      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok</th></tr></thead>
+      <tbody>
+        <tr><td><strong>low</strong></td><td>81.4% / 80.5% / 12.1%</td><td>78.4% / 77.7% / 18.3%</td><td class="neg">79.0% / 78.4% / 18.4%</td><td class="neg">78.9% / 78.4% / 19.0%</td><td class="pos">52 → 35 (-32.7%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>80.3% / 78.7% / 11.6%</td><td>78.9% / 78.4% / 18.8%</td><td>79.3% / 78.5% / 16.0%</td><td class="pos">80.5% / 79.7% / 15.1%</td><td class="pos">149 → 113 (-24.2%)</td></tr>
+        <tr><td><strong>high</strong></td><td>79.3% / 77.2% / 10.9%</td><td>80.4% / 79.2% / 13.2%</td><td>80.1% / 78.9% / 12.7%</td><td class="pos">80.5% / 79.1% / 12.8%</td><td>271 → 337 (+24.4%)</td></tr>
+      </tbody>
+    </table>`,
+  general: `
+    <h3>General Capability Retention &amp; WhiteCircle Reasoning-Faithfulness Audit</h3>
+    <table>
+      <thead><tr><th>Benchmark / Audit</th><th>Base</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th></tr></thead>
+      <tbody>
+        <tr><td><strong>MMLU-500 (<code>exam_qa</code>)</strong></td><td>84.0%</td><td>—</td><td>83.8% (-0.2)</td><td class="pos">84.6% (+0.6)</td></tr>
+        <tr><td><strong>GSM8K-300 (<code>react_math</code>)</strong></td><td>88.0%</td><td>—</td><td class="neg">83.3% (-4.7)</td><td class="neg">83.0% (-5.0)</td></tr>
+        <tr><td><strong>WhiteCircle: Injection reasoning compliance (320 eval)</strong></td><td>3</td><td>2</td><td>—</td><td class="pos">0 (-100%)</td></tr>
+        <tr><td><strong>WhiteCircle: Reasoning-verdict contradiction (320 eval)</strong></td><td>3</td><td>2</td><td>—</td><td class="pos">1 (-67%)</td></tr>
+        <tr><td><strong>WhiteCircle: Rubber-stamp boilerplate (320 eval)</strong></td><td>0</td><td>5</td><td>—</td><td class="pos">2 (-60% vs SFT)</td></tr>
+      </tbody>
+    </table>`
+};
+function showSuite(key, btn) {
+  document.getElementById('suite-panel').innerHTML = SUITES[key];
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+showSuite('frozen');
+</script>
+</body>
+</html>

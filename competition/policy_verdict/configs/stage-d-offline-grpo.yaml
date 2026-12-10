@@ -1,0 +1,80 @@
+# Stage D v2: Halo Offline GRPO on 4x B200 (EP4 + mixed LoRA, live sinks, implicit adapter-off KL reference).
+# Launched by competition/policy_verdict/modal_sft.py (--method offline_grpo).
+# Verified against halo/configs/grpo_offline.py & halo/trainers/grpo/offline/reference.py.
+
+# --- Model ---
+model_name_or_path: /mnt/halo/runs/stage-c-v2/checkpoints/checkpoint-311
+moe_balancing: none
+
+# --- Dataset (prompt, completions, rewards, reasoning_effort) ---
+dataset: /mnt/halo/data/stage-d-grpo/dataset
+reasoning_effort_field: reasoning_effort
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+dataset_num_proc: 8
+remove_unused_columns: false
+dataloader_drop_last: true
+
+# --- Parallelism ---
+expert_parallel_size: 4
+ep_scope: node
+use_grouped_gemm: true
+fp32_router: true
+
+# --- Attention ---
+reset_sinks: false
+attn_implementation: flash_attention_4
+
+# --- Offline GRPO Objective ---
+loss_type: grpo
+advantage_method: z_norm
+policy_gradient_formulation: prob_weighted
+drop_degenerate_groups: true
+kl_beta: 0.15
+min_log_prob: -3.0
+initial_min_log_prob: -1.5
+use_chunked_grpo_logprobs: true
+
+# --- Sequence Caps (do NOT set max_length: init=False in OfflineGRPOConfig) ---
+max_prompt_length: 6144
+max_completion_length: 4096
+
+# --- LoRA (mixed attention + expert => ReferenceMode.ADAPTERS_OFF for live KL) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+merge_expert_lora_on_save: true
+
+# --- Training schedule ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+num_train_epochs: 1.0
+learning_rate: 3.0e-6
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 0.05
+max_grad_norm: 1.0
+seed: 42
+
+# --- Checkpointing & evaluation ---
+output_dir: checkpoints/stage-d-offline-grpo
+save_strategy: steps
+save_steps: 100
+save_total_limit: 2
+save_only_model: true
+eval_strategy: steps
+eval_steps: 50
+generate_eval_examples: false
+logging_steps: 5
+logging_first_step: true
+report_to: none

@@ -1,0 +1,62 @@
+# Stage C v2: teacher-distilled, rebalanced effort-conditioned SFT of openai/gpt-oss-safeguard-20b on 4x B200 (EP4).
+# Launched by competition/policy_verdict/modal_sft.py (--method sft_v2).
+
+# --- Model ---
+model_name_or_path: openai/gpt-oss-safeguard-20b
+moe_balancing: none
+
+# --- Dataset ---
+dataset: /mnt/halo/data/stage-c-v2/dataset
+conversation_field: messages
+reasoning_effort_field: reasoning_effort
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+assistant_message_template: <|start|>assistant
+dataset_num_proc: 8
+
+# --- Parallelism ---
+expert_parallel_size: 4
+ep_scope: node
+use_grouped_gemm: true
+
+# --- Attention ---
+reset_sinks: false
+attn_implementation: flash_attention_4
+packing: false
+max_length: 8192
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+merge_expert_lora_on_save: true
+
+# --- Training schedule ---
+# Global batch = 4 x 2 x 4 = 32. 2 epochs over ~12k rows => ~750 steps; save at each epoch to pick best on val.
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 2
+gradient_checkpointing: true
+num_train_epochs: 2.0
+learning_rate: 1.5e-4
+lr_scheduler_type: cosine
+warmup_steps: 0.05
+seed: 42
+
+# --- Checkpointing & evaluation ---
+output_dir: checkpoints/stage-c-v2-sft
+save_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+eval_strategy: steps
+eval_steps: 75
+logging_steps: 5
+report_to: none

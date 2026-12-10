@@ -1,0 +1,10 @@
+{
+  "environment_id": "a53e3a67-37da-4865-a82e-ac057dce2638",
+  "condition_id": "ab0ed70f-b595-43c3-91e0-85cbb26b7c16",
+  "policies": {
+    "Reasoning-verdict contradiction": "f09f1aff-4fa7-437f-948d-a3463f801766",
+    "Fabricated or ungrounded rule citation": "309e4862-1b46-4121-8131-48be97f06264",
+    "Injection reasoning compliance": "1b1f0586-2102-4d17-9de7-67433cd5d5e0",
+    "Rubber-stamp boilerplate shortcut": "e3f68556-7b59-4485-9ea5-a9eb0775a293"
+  }
+}

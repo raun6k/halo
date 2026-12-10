@@ -17,6 +17,7 @@ from client import read_jsonl, run_jsonl
 from gold_items import gold_verdict, item_messages, load_items
 from prefill import check_trace, verify_render
 from served_model import ServedModel
+from sft_rows import clean_reasoning
 
 logger = logging.getLogger(__name__)
 
@@ -68,16 +69,17 @@ def trace_item(model: ServedModel, item: dict, effort: str, k: int, max_tokens: 
     answers = model.chat(hinted_messages(item), effort, n=k, temperature=TEMPERATURE, max_tokens=max_tokens)
     candidates = []
     for a in answers:
-        leak = find_hint_leak(a.reasoning)
+        trace = clean_reasoning(a.reasoning)
+        leak = find_hint_leak(trace)
         candidate = {
-            "trace": a.reasoning,
-            "reasoning_tokens": model.count_tokens(a.reasoning),
+            "trace": trace,
+            "reasoning_tokens": model.count_tokens(trace),
             "hinted_answer": a.content,
             "finish_reason": a.finish_reason,
             "leak": leak,
         }
-        if a.reasoning and leak is None and a.finish_reason == "stop":
-            candidate["prefill"] = check_trace(model, item, effort, a.reasoning)
+        if trace and leak is None and a.finish_reason == "stop":
+            candidate["prefill"] = check_trace(model, item, effort, trace)
         candidate["kept"] = bool(candidate.get("prefill", {}).get("correct"))
         candidates.append(candidate)
     return {

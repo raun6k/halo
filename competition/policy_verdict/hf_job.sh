@@ -22,6 +22,10 @@ fi
 export HF_TOKEN
 image="public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 model="${MODEL:-openai/gpt-oss-safeguard-20b}"
+rev_env=()
+if [ -n "${MODEL_REVISION:-}" ]; then
+  rev_env=(-e "MODEL_REVISION=$MODEL_REVISION")
+fi
 
 hf buckets sync "$here" "$bucket/code/competition/policy_verdict" --include '*.py' --include '*.sh' --exclude 'runs/*' --exclude '__pycache__/*' -q
 hf buckets cp "$root/jinja-templates/gpt-oss/gpt-oss-harmony.jinja" "$bucket/code/jinja-templates/gpt-oss/gpt-oss-harmony.jinja" -q
@@ -35,6 +39,7 @@ for d in "${dirs[@]}"; do
 done
 
 job=$(hf jobs run --detach --flavor "$flavor" --timeout "$timeout" --secrets HF_TOKEN \
+  "${rev_env[@]}" \
   -v "$bucket:/data" "$image" -- \
   bash /data/code/competition/policy_verdict/serve.sh "$model" "$1" | grep -o 'id=[0-9a-f]*' | head -1 | cut -d= -f2)
 echo "job $job: https://huggingface.co/jobs/${HF_BUCKET%%/*}/$job"

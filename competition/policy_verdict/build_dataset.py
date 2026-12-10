@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
-from client import PRICES, PROVIDERS, ROLES, Client, run_jsonl
+from client import PRICES, PROVIDERS, ROLES, Client, read_jsonl as _read_jsonl, run_jsonl
 from items import ItemSpec, generator_messages, parse_generated, plan_items
 from labels import JUDGES, is_kept, judge_item, train_rule_kept
 from policies import PolicySpec, parse_policy, plan_policies, writer_messages
@@ -35,15 +35,7 @@ STEPS = ("policies", "items", "labels", "freeze")
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    if not path.is_file():
-        return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return rows
+    return _read_jsonl(path) if path.is_file() else []
 
 
 def build_policies(client: Client, out: Path, counts: dict[str, int], seed: int, workers: int) -> None:

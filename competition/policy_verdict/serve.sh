@@ -10,8 +10,13 @@ root="$(cd "$here/../.." && pwd)"
 model="$1"
 shift
 export SERVED_MODEL="$model"
+rev_args=()
+if [ -n "${MODEL_REVISION:-}" ]; then
+  rev_args=(--revision "$MODEL_REVISION")
+fi
 
 VLLM_SERVER_DEV_MODE=0 vllm serve "$model" \
+  "${rev_args[@]}" \
   --port 8000 \
   --gpu-memory-utilization 0.92 \
   --max-model-len 32768 \

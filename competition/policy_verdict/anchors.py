@@ -42,15 +42,15 @@ def select_prompts(rows: list[dict], count: int, seed: int = SEED) -> list[dict]
     return pool[:count]
 
 
-def answer(model: ServedModel, row: dict, max_tokens: int) -> dict:
+def answer(model: ServedModel, row: dict, max_tokens: int, effort: str = EFFORT) -> dict:
     start = time.monotonic()
     (a,) = model.chat(
-        [{"role": "user", "content": row["prompt"]}], EFFORT, n=1, temperature=TEMPERATURE, max_tokens=max_tokens
+        [{"role": "user", "content": row["prompt"]}], effort, n=1, temperature=TEMPERATURE, max_tokens=max_tokens
     )
     return {
         "prompt": row["prompt"],
         "source": row["source"],
-        "effort": EFFORT,
+        "effort": effort,
         "content": a.content,
         "reasoning": a.reasoning,
         "reasoning_tokens": model.count_tokens(a.reasoning),
@@ -73,9 +73,11 @@ def cmd_prompts(args) -> int:
 
 def cmd_collect(args) -> int:
     rows = read_jsonl(args.prompts)
+    if args.limit:
+        rows = rows[: args.limit]
     model = ServedModel(args.base_url)
     start = time.monotonic()
-    written, done, failed = run_jsonl(rows, args.out, lambda r: answer(model, r, args.max_tokens), args.workers)
+    written, done, failed = run_jsonl(rows, args.out, lambda r: answer(model, r, args.max_tokens, args.effort), args.workers)
     out = read_jsonl(args.out)
     finished = sum(r["finish_reason"] == "stop" and bool(r["reasoning"]) and bool(r["content"].strip()) for r in out)
     logger.info(
@@ -98,9 +100,11 @@ def main() -> int:
     p.add_argument("--parquet", type=Path, required=True, help=f"the parquet file of {SOURCE}")
     p.add_argument("--count", type=int, default=COUNT)
     p.add_argument("--out", type=Path, required=True)
-    p = sub.add_parser("collect", help="answer every prompt with the served model at medium")
+    p = sub.add_parser("collect", help="answer every prompt with the served model at the chosen effort")
     p.add_argument("--prompts", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--effort", choices=("low", "medium", "high"), default=EFFORT)
+    p.add_argument("--limit", type=int, default=0)
     p.add_argument("--max-tokens", type=int, default=MAX_TOKENS)
     p.add_argument("--workers", type=int, default=128)
     p.add_argument("--base-url", default="http://localhost:8000")

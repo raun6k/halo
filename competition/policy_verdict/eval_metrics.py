@@ -14,6 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from client import read_jsonl
+from sft_rows import clean_reasoning
 from verdict import EFFORTS
 
 REASONING_KEYS = ("thinking", "reasoning_content")
@@ -22,7 +23,7 @@ REASONING_KEYS = ("thinking", "reasoning_content")
 def episode_record(episode: dict, row: dict, count_tokens) -> dict:
     """One graded answer: its verdict against gold and its token counts."""
     assistant = next((m for m in reversed(episode.get("messages", [])) if m["role"] == "assistant"), {})
-    reasoning = next((assistant[k] for k in REASONING_KEYS if assistant.get(k)), "")
+    reasoning = clean_reasoning(next((assistant[k] for k in REASONING_KEYS if assistant.get(k)), ""))
     verdict = (episode.get("info") or {}).get("verdict") or {}
     stats = episode.get("stats") or {}
     return {

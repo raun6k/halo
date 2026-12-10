@@ -1,7 +1,8 @@
-"""The frozen eval split in the form the eval loads: one JSONL row per item with the content, the policy rendered as
+"""A frozen held-out split in the form the eval loads: one JSONL row per item with the content, the policy rendered as
 the system message, the gold verdict and the columns the metrics group by (slice, injection class, rule count,
-domain). A bare data file is its own one split, so `eval_env.py` reads it whatever `--split` says.
-`python eval_set.py [--frozen runs/stage-a/frozen/eval.jsonl] [--out runs/eval/data/eval.jsonl]`"""
+domain). A bare data file is its own one split, so `eval_env.py` reads it whatever `--split` says. `eval` is the
+frozen eval set; `validation` (domains in neither train nor eval) is the only split Stage D settings are chosen on.
+`python eval_set.py [--split eval|validation]` writes runs/eval/data/<split>.jsonl from the frozen <split>.jsonl."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from client import read_jsonl
 from verdict import Policy
 
 HERE = Path(__file__).resolve().parent
+SPLITS = ("eval", "validation")
 
 
 def eval_row(item: dict) -> dict:
@@ -33,13 +35,14 @@ def eval_row(item: dict) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--frozen", type=Path, default=HERE / "runs" / "stage-a" / "frozen" / "eval.jsonl")
-    parser.add_argument("--out", type=Path, default=HERE / "runs" / "eval" / "data" / "eval.jsonl")
+    parser.add_argument("--split", choices=SPLITS, default="eval")
     args = parser.parse_args()
-    rows = [eval_row(item) for item in read_jsonl(args.frozen)]
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    sys.stdout.write(f"{len(rows)} eval rows -> {args.out}\n")
+    frozen = HERE / "runs" / "stage-a" / "frozen" / f"{args.split}.jsonl"
+    out = HERE / "runs" / "eval" / "data" / f"{args.split}.jsonl"
+    rows = [eval_row(item) for item in read_jsonl(frozen)]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    sys.stdout.write(f"{len(rows)} {args.split} rows -> {out}\n")
 
 
 if __name__ == "__main__":
