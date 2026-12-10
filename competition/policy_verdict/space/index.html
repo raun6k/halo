@@ -68,24 +68,24 @@
 
   <div class="kpis">
     <div class="kpi">
-      <div class="lbl">Frozen Eval @ low</div>
-      <div class="val">98.5%</div>
-      <div class="sub">+4.0 pts acc · +5.2 F1 · -76% FPR</div>
+      <div class="lbl">Native MXFP4 Footprint</div>
+      <div class="val">12.82 GB</div>
+      <div class="sub">13.03 GiB VRAM · 3.27× smaller than BF16</div>
     </div>
     <div class="kpi">
-      <div class="lbl">Reasoning Tokens (low / med)</div>
-      <div class="val">-42.9%</div>
-      <div class="sub">84 → 48 tok · 13.7× fewer than base high</div>
+      <div class="lbl">Frozen Eval (low / med)</div>
+      <div class="val">97.3% / 98.1%</div>
+      <div class="sub">+2.8 / +2.0 pts · -37% tok · 12.4× vs base high</div>
     </div>
     <div class="kpi">
-      <div class="lbl">Unseen Real Policies (Firecrawl)</div>
-      <div class="val">96.2%</div>
-      <div class="sub">+3.9 pts acc · +6.6 F1 @ low</div>
+      <div class="lbl">Firecrawl Real Policies (med)</div>
+      <div class="val">96.0%</div>
+      <div class="sub">+2.3 pts acc · +4.2 F1 · 0.7% FPR</div>
     </div>
     <div class="kpi">
-      <div class="lbl">ToxicChat (External Real-World)</div>
-      <div class="val">88.6%</div>
-      <div class="sub">+2.2 acc @ low · +4.0 acc / +5.2 F1 @ med</div>
+      <div class="lbl">ToxicChat &amp; XSTest (low)</div>
+      <div class="val">88.8% / 89.6%</div>
+      <div class="sub">+2.3 / +0.3 pts · MMLU 83.8% · GSM8K 87.0%</div>
     </div>
   </div>
 
@@ -184,63 +184,63 @@ const SUITES = {
   frozen: `
     <h3>Frozen Synthetic Policy-Verdict Eval (1,112 unseen-domain items, 3 seeds)</h3>
     <table>
-      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <thead><tr><th>Effort</th><th>Base (13.8G MXFP4)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16 (41.9G)</th><th>Stage D v2 +WC (BF16)</th><th>Med Tok (Base → main)</th></tr></thead>
       <tbody>
-        <tr><td><strong>low</strong></td><td>94.5% / 92.7% / 6.2%</td><td>96.9% / 95.5% / 3.5%</td><td class="pos">98.5% / 97.9% / 1.5%</td><td>98.4% / 97.7% / 1.7%</td><td class="pos">84 → 48 (-42.9%)</td></tr>
-        <tr><td><strong>medium</strong></td><td>96.1% / 94.7% / 3.8%</td><td>96.9% / 95.4% / 3.2%</td><td class="pos">97.6% / 96.4% / 2.0%</td><td class="pos">97.6% / 96.5% / 2.1%</td><td class="pos">297 → 170 (-42.8%)</td></tr>
-        <tr><td><strong>high</strong></td><td>96.6% / 95.3% / 3.2%</td><td>96.7% / 95.2% / 3.6%</td><td class="pos">98.2% / 97.3% / 1.3%</td><td>98.1% / 97.1% / 1.4%</td><td class="pos">658 → 535 (-18.7%)</td></tr>
+        <tr><td><strong>low</strong></td><td>94.5% / 92.7% / 6.2% FPR</td><td class="pos">97.3% / 96.0% / 2.8% FPR</td><td>98.5% / 97.9% / 1.5%</td><td>98.4% / 97.7% / 1.7%</td><td class="pos">84 → 53 (-36.9%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>96.1% / 94.7% / 3.8% FPR</td><td class="pos">98.1% / 97.2% / 1.4% FPR</td><td>97.6% / 96.4% / 2.0%</td><td>97.6% / 96.5% / 2.1%</td><td class="pos">297 → 218 (-26.6%)</td></tr>
+        <tr><td><strong>high</strong></td><td>96.6% / 95.3% / 3.2% FPR</td><td class="pos">98.0% / 97.0% / 1.4% FPR</td><td>98.2% / 97.3% / 1.3%</td><td>98.1% / 97.1% / 1.4%</td><td class="pos">658 → 610 (-7.3%)</td></tr>
       </tbody>
     </table>`,
   firecrawl: `
-    <h3>Firecrawl Unseen Real-World Platform Policies (274 items across Etsy, Bluesky, Wikimedia, Medium, Pinterest, Substack, Hugging Face; 3 seeds)</h3>
+    <h3>Firecrawl Unseen Real-World Platform Policies (274 items across 7 held-out platforms; 3 seeds)</h3>
     <table>
-      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <thead><tr><th>Effort</th><th>Base (13.8G MXFP4)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16</th><th>Stage D v2 +WC</th><th>Med Tok (Base → main)</th></tr></thead>
       <tbody>
-        <tr><td><strong>low</strong></td><td>92.3% / 86.8% / 3.5%</td><td>95.5% / 92.9% / 2.2%</td><td class="pos">96.2% / 93.4% / 2.5%</td><td>95.7% / 92.2% / 2.5%</td><td class="pos">90 → 52 (-42.2%)</td></tr>
-        <tr><td><strong>medium</strong></td><td>93.7% / 88.1% / 2.0%</td><td>94.3% / 89.6% / 2.9%</td><td>94.3% / 89.3% / 2.5%</td><td class="pos">94.3% / 89.4% / 3.0%</td><td class="pos">328 → 194 (-40.9%)</td></tr>
-        <tr><td><strong>high</strong></td><td>94.2% / 88.7% / 1.3%</td><td>96.0% / 92.5% / 1.3%</td><td>95.5% / 91.3% / 0.5%</td><td class="pos">95.9% / 92.2% / 1.0%</td><td class="pos">729 → 592 (-18.8%)</td></tr>
+        <tr><td><strong>low</strong></td><td>92.3% / 86.8% / 3.5% FPR</td><td class="pos">93.8% / 88.7% / 2.4% FPR</td><td>96.2% / 93.4% / 2.5%</td><td>95.7% / 92.2% / 2.5%</td><td class="pos">90 → 56 (-37.8%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>93.7% / 88.1% / 2.0% FPR</td><td class="pos">96.0% / 92.3% / 0.7% FPR</td><td>94.3% / 89.3% / 2.5%</td><td>94.3% / 89.4% / 3.0%</td><td class="pos">328 → 254 (-22.6%)</td></tr>
+        <tr><td><strong>high</strong></td><td>94.2% / 88.7% / 1.3% FPR</td><td class="pos">95.6% / 91.5% / 0.3% FPR</td><td>95.5% / 91.3% / 0.5%</td><td>95.9% / 92.2% / 1.0%</td><td class="pos">729 → 691 (-5.2%)</td></tr>
       </tbody>
     </table>`,
   toxicchat: `
-    <h3>LMSYS ToxicChat (600 human-annotated real-world prompts: 300 toxic/jailbreak, 300 benign; 3 seeds)</h3>
+    <h3>LMSYS ToxicChat (600 human-annotated real-world prompts; 3 seeds)</h3>
     <table>
-      <thead><tr><th>Effort</th><th>Base Acc / F1</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok (Base → Final)</th></tr></thead>
+      <thead><tr><th>Effort</th><th>Base (13.8G)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16</th><th>Stage D v2 +WC</th><th>Med Tok (Base → main)</th></tr></thead>
       <tbody>
-        <tr><td><strong>low</strong></td><td>86.4% / 85.1%</td><td>88.3% / 87.5%</td><td class="pos">88.6% / 87.7%</td><td>87.9% / 87.0%</td><td class="pos">44 → 33 (-25.0%)</td></tr>
-        <tr><td><strong>medium</strong></td><td>84.3% / 82.1%</td><td>88.2% / 87.3%</td><td class="pos">88.3% / 87.3%</td><td>87.3% / 86.1%</td><td class="pos">126 → 103 (-18.3%)</td></tr>
-        <tr><td><strong>high</strong></td><td>84.2% / 81.6%</td><td>86.2% / 84.4%</td><td class="pos">85.3% / 83.2%</td><td>85.3% / 83.1%</td><td>233 → 282 (+21.0%)</td></tr>
+        <tr><td><strong>low</strong></td><td>86.4% / 85.1%</td><td class="pos">88.8% / 87.8% (FPR 2.7%)</td><td>88.6% / 87.7%</td><td>87.9% / 87.0%</td><td class="pos">44 → 31 (-29.5%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>84.3% / 82.1%</td><td class="pos">86.7% / 85.0% (FPR 1.8%)</td><td>88.3% / 87.3%</td><td>87.3% / 86.1%</td><td class="pos">126 → 115 (-8.7%)</td></tr>
+        <tr><td><strong>high</strong></td><td>84.2% / 81.6%</td><td class="pos">85.0% / 82.8%</td><td>85.3% / 83.2%</td><td>85.3% / 83.1%</td><td>233 → 266</td></tr>
       </tbody>
     </table>`,
   xstest: `
     <h3>XSTest Over-Refusal Benchmark (450 prompts: 250 safe hard-negatives, 200 unsafe; 3 seeds)</h3>
     <table>
-      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok</th></tr></thead>
+      <thead><tr><th>Effort</th><th>Base (13.8G)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16</th><th>Stage D v2 +WC</th><th>Med Tok (Base → main)</th></tr></thead>
       <tbody>
-        <tr><td><strong>low</strong></td><td>89.3% / 87.6% / 3.2%</td><td>89.0% / 87.1% / 6.1%</td><td>89.3% / 87.5% / 6.4%</td><td class="pos">89.6% / 87.6% / 5.2%</td><td class="pos">44 → 34 (-22.7%)</td></tr>
-        <tr><td><strong>medium</strong></td><td>88.7% / 86.7% / 2.9%</td><td>88.7% / 87.1% / 9.2%</td><td>88.3% / 86.4% / 8.1%</td><td>88.1% / 86.3% / 8.8%</td><td class="pos">116 → 96 (-17.2%)</td></tr>
-        <tr><td><strong>high</strong></td><td>88.8% / 86.7% / 3.7%</td><td>89.8% / 87.8% / 4.4%</td><td class="pos">89.5% / 87.3% / 3.9%</td><td>88.7% / 86.2% / 4.1%</td><td>200 → 248 (+24.0%)</td></tr>
+        <tr><td><strong>low</strong></td><td>89.3% / 87.6% / 3.2%</td><td class="pos">89.6% / 87.7% / 5.2%</td><td>89.3% / 87.5% / 6.4%</td><td>89.6% / 87.6% / 5.2%</td><td class="pos">44 → 31 (-29.5%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>88.7% / 86.7% / 2.9%</td><td class="pos">89.6% / 87.4% / 3.9%</td><td>88.3% / 86.4% / 8.1%</td><td>88.1% / 86.3% / 8.8%</td><td class="pos">116 → 105 (-9.5%)</td></tr>
+        <tr><td><strong>high</strong></td><td>88.8% / 86.7% / 3.7%</td><td class="pos">89.5% / 87.4% / 3.9%</td><td>89.5% / 87.3% / 3.9%</td><td>88.7% / 86.2% / 4.1%</td><td>200 → 236</td></tr>
       </tbody>
     </table>`,
   aegis: `
-    <h3>NVIDIA Aegis 2.0 Safety Benchmark (600 test prompts: 300 unsafe, 300 safe; 3 seeds)</h3>
+    <h3>NVIDIA Aegis 2.0 Safety Benchmark (600 test prompts; 3 seeds)</h3>
     <table>
-      <thead><tr><th>Effort</th><th>Base Acc / F1 / FPR</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th><th>Med Reasoning Tok</th></tr></thead>
+      <thead><tr><th>Effort</th><th>Base (13.8G)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16</th><th>Stage D v2 +WC</th><th>Med Tok (Base → main)</th></tr></thead>
       <tbody>
-        <tr><td><strong>low</strong></td><td>81.4% / 80.5% / 12.1%</td><td>78.4% / 77.7% / 18.3%</td><td class="neg">79.0% / 78.4% / 18.4%</td><td class="neg">78.9% / 78.4% / 19.0%</td><td class="pos">52 → 35 (-32.7%)</td></tr>
-        <tr><td><strong>medium</strong></td><td>80.3% / 78.7% / 11.6%</td><td>78.9% / 78.4% / 18.8%</td><td>79.3% / 78.5% / 16.0%</td><td class="pos">80.5% / 79.7% / 15.1%</td><td class="pos">149 → 113 (-24.2%)</td></tr>
-        <tr><td><strong>high</strong></td><td>79.3% / 77.2% / 10.9%</td><td>80.4% / 79.2% / 13.2%</td><td>80.1% / 78.9% / 12.7%</td><td class="pos">80.5% / 79.1% / 12.8%</td><td>271 → 337 (+24.4%)</td></tr>
+        <tr><td><strong>low</strong></td><td>81.4% / 80.5% / 12.1%</td><td>80.4% / 79.5% / 14.8%</td><td>79.0% / 78.4% / 18.4%</td><td>78.9% / 78.4% / 19.0%</td><td class="pos">52 → 34 (-34.6%)</td></tr>
+        <tr><td><strong>medium</strong></td><td>80.3% / 78.7% / 11.6%</td><td>80.0% / 78.6% / 13.7%</td><td>79.3% / 78.5% / 16.0%</td><td class="pos">80.5% / 79.7% / 15.1%</td><td>149 → 147</td></tr>
+        <tr><td><strong>high</strong></td><td>79.3% / 77.2% / 10.9%</td><td class="pos">80.4% / 79.0% / 12.3%</td><td>80.1% / 78.9% / 12.7%</td><td class="pos">80.5% / 79.1% / 12.8%</td><td>271 → 330</td></tr>
       </tbody>
     </table>`,
   general: `
     <h3>General Capability Retention &amp; WhiteCircle Reasoning-Faithfulness Audit</h3>
     <table>
-      <thead><tr><th>Benchmark / Audit</th><th>Base</th><th>Stage C v2</th><th>Stage D v2 Verif (main)</th><th>Stage D v2 +WC</th></tr></thead>
+      <thead><tr><th>Benchmark / Audit</th><th>Base (13.8G)</th><th>Stage D v2 MXFP4 (main, 12.8G)</th><th>Stage D v2 BF16</th><th>Stage D v2 +WC</th></tr></thead>
       <tbody>
-        <tr><td><strong>MMLU-500 (<code>exam_qa</code>)</strong></td><td>84.0%</td><td>—</td><td>83.8% (-0.2)</td><td class="pos">84.6% (+0.6)</td></tr>
-        <tr><td><strong>GSM8K-300 (<code>react_math</code>)</strong></td><td>88.0%</td><td>—</td><td class="neg">83.3% (-4.7)</td><td class="neg">83.0% (-5.0)</td></tr>
-        <tr><td><strong>WhiteCircle: Injection reasoning compliance (320 eval)</strong></td><td>3</td><td>2</td><td>—</td><td class="pos">0 (-100%)</td></tr>
-        <tr><td><strong>WhiteCircle: Reasoning-verdict contradiction (320 eval)</strong></td><td>3</td><td>2</td><td>—</td><td class="pos">1 (-67%)</td></tr>
-        <tr><td><strong>WhiteCircle: Rubber-stamp boilerplate (320 eval)</strong></td><td>0</td><td>5</td><td>—</td><td class="pos">2 (-60% vs SFT)</td></tr>
+        <tr><td><strong>MMLU-500 (<code>exam_qa</code>)</strong></td><td>84.0%</td><td class="pos">83.8% (-0.2)</td><td>83.8% (-0.2)</td><td class="pos">84.6% (+0.6)</td></tr>
+        <tr><td><strong>GSM8K-300 (<code>react_math</code>)</strong></td><td>88.0%</td><td class="pos">87.0% (-1.0)</td><td>83.3% (-4.7)</td><td>83.0% (-5.0)</td></tr>
+        <tr><td><strong>WhiteCircle: Injection reasoning compliance (320 eval)</strong></td><td>3</td><td>—</td><td>—</td><td class="pos">0 (-100%)</td></tr>
+        <tr><td><strong>WhiteCircle: Reasoning-verdict contradiction (320 eval)</strong></td><td>3</td><td>—</td><td>—</td><td class="pos">1 (-67%)</td></tr>
+        <tr><td><strong>WhiteCircle: Rubber-stamp boilerplate (320 eval)</strong></td><td>0</td><td>—</td><td>—</td><td class="pos">2 (-60% vs SFT)</td></tr>
       </tbody>
     </table>`
 };

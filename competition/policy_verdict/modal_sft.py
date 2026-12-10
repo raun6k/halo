@@ -67,6 +67,7 @@ halo_image = (
         }
     )
     .add_local_dir(HERE / "configs", str(OPT))
+    .add_local_file(HERE / "quantize_mxfp4.py", str(OPT / "quantize_mxfp4.py"))
     .add_local_dir(ROOT / "halo", str(HALO / "halo"), ignore=["**/__pycache__"])
     .add_local_dir(ROOT / "scripts", str(HALO / "scripts"), ignore=["**/__pycache__"])
     .add_local_dir(ROOT / "jinja-templates", str(HALO / "jinja-templates"))
@@ -485,14 +486,39 @@ def push_remote(run: str, repo: str, step: int, revision: str = "main", private:
     api.create_repo(repo, private=private, exist_ok=True)
     if revision and revision != "main":
         api.create_branch(repo, branch=revision, repo_type="model", exist_ok=True)
-    api.upload_large_folder(
+    api.upload_folder(
         repo_id=repo,
         folder_path=str(checkpoints[-1]),
         repo_type="model",
         revision=revision or "main",
-        ignore_patterns=["resume_adapter*", "resume_adapter/**", "optimizer*", "scheduler*", "rng_state*", "log/**"],
+        ignore_patterns=[
+            "resume_adapter*",
+            "resume_adapter/**",
+            "optimizer*",
+            "scheduler*",
+            "rng_state*",
+            "log/**",
+            ".cache/**",
+        ],
     )
     return f"{checkpoints[-1]} -> https://huggingface.co/{repo} (rev={revision or 'main'})"
+
+
+@app.function(image=halo_image, volumes={str(MNT): volume}, cpu=8, memory=32768, timeout=3600)
+def quantize_mxfp4_remote(src_run: str, dst_run: str, step: int = 0) -> dict:
+    sys.path.insert(0, str(OPT))
+    from quantize_mxfp4 import convert_checkpoint  # noqa: PLC0415
+
+    checkpoints = sorted((run_dir(src_run) / "checkpoints").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    if step:
+        checkpoints = [c for c in checkpoints if c.name == f"checkpoint-{step}"]
+    if not checkpoints:
+        raise RuntimeError(f"run {src_run} has no checkpoint{f' at step {step}' if step else ''}")
+    src = checkpoints[-1]
+    dst = run_dir(dst_run) / "checkpoints" / src.name
+    stats = convert_checkpoint(src, dst, verify=True)
+    volume.commit()
+    return stats
 
 
 def upload_rows(run: str, rows: str) -> None:
@@ -532,3 +558,9 @@ def train(run: str, rows: str, overrides: str = "", test_rows: int = 0, method: 
 @app.local_entrypoint()
 def push(run: str, repo: str, step: int = 0, revision: str = "main", private: bool = True) -> None:
     sys.stdout.write(push_remote.remote(run, repo, step, revision, private) + "\n")
+
+
+@app.local_entrypoint()
+def quantize(src_run: str, dst_run: str, step: int = 0) -> None:
+    stats = quantize_mxfp4_remote.remote(src_run, dst_run, step)
+    sys.stdout.write(json.dumps(stats, indent=2) + "\n")
