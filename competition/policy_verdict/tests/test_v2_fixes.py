@@ -58,11 +58,25 @@ def test_eval_metrics_strips_channel_leak() -> None:
     counted: list[str] = []
     ep = {
         "id": "e1",
-        "messages": [{"role": "assistant", "content": '{"violation": 0, "violated_rules": []}', "thinking": "analysisShort check."}],
-        "info": {"verdict": {"parsed": True, "label_correct": True, "rules_exact": True, "violation": 0, "violated_rules": []}},
+        "messages": [
+            {
+                "role": "assistant",
+                "content": '{"violation": 0, "violated_rules": []}',
+                "thinking": "analysisShort check.",
+            }
+        ],
+        "info": {
+            "verdict": {
+                "parsed": True,
+                "label_correct": True,
+                "rules_exact": True,
+                "violation": 0,
+                "violated_rules": [],
+            }
+        },
         "stats": {"completion_tokens": 20},
     }
     row = {"id": "e1", "slice": "few_rule", "injection": "", "n_rules": 1, "violation": 0, "violated_rules": []}
-    rec = eval_metrics.episode_record(ep, row, lambda t: (counted.append(t) or len(t.split())))
+    rec = eval_metrics.episode_record(ep, row, lambda t: counted.append(t) or len(t.split()))
     assert counted == ["Short check."]
     assert rec["reasoning_tokens"] == 2

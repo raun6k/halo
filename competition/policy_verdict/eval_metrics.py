@@ -1,21 +1,22 @@
-"""Metrics of `policy_verdict` eval runs, from the trajectory files eval_env.py writes (`<effort>-s<seed>.jsonl`), and
-the base-vs-tuned table. `summarize` runs beside the server, which counts reasoning tokens with the served tokenizer
-(vLLM reports none); `table` compares summaries on this machine.
+"""Metrics of `policy_verdict` eval runs, from the trajectory files eval_client.py writes (`<effort>-s<seed>.jsonl`),
+and the base-vs-tuned tables. `summarize` runs beside the server, which counts reasoning tokens with the served
+tokenizer (vLLM reports none); `table` compares summaries and `general` MMLU or GSM8K runs. Standard library only.
   python eval_metrics.py summarize --data <eval.jsonl> --traj-dir <dir> --out <summary.json>
-  python eval_metrics.py table <base summary.json> <tuned summary.json> [--names base,tuned]"""
+  python eval_metrics.py table <base summary.json> <tuned summary.json> [--names base,tuned]
+  python eval_metrics.py general <base run.jsonl> <tuned run.jsonl> --names base,tuned"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-from client import read_jsonl
-from sft_rows import clean_reasoning
-from verdict import EFFORTS
+from eval_client import post
+from verdict import EFFORTS, clean_reasoning, read_jsonl
 
 REASONING_KEYS = ("thinking", "reasoning_content")
 
@@ -186,6 +187,18 @@ def table(summaries: list[dict], names: list[str]) -> str:
     return "\n".join(lines)
 
 
+def general_table(paths: list[Path], names: list[str]) -> str:
+    """Answers right on an MMLU or GSM8K run, per model. A lost episode leaves the count, as in `run_metrics`."""
+    lines = ["| Model | Correct | Accuracy | Lost |", "|---|---|---|---|"]
+    for name, path in zip(names, paths, strict=True):
+        episodes = [e for e in read_jsonl(path) if e.get("type") == "episode"]
+        graded = [e for e in episodes if e["generation_error"] is None]
+        right = sum(e["success"] for e in graded)
+        accuracy = _cell(_rate(right, len(graded)), "pct")
+        lines.append(f"| {name} | {right}/{len(graded)} | {accuracy} | {len(episodes) - len(graded)} |")
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -197,14 +210,24 @@ def main() -> int:
     t = sub.add_parser("table")
     t.add_argument("summaries", type=Path, nargs="+")
     t.add_argument("--names", default=None, help="comma-separated column names (default: the files' parent dirs)")
+    g = sub.add_parser("general")
+    g.add_argument("runs", type=Path, nargs="+")
+    g.add_argument("--names", required=True, help="comma-separated model names")
     args = parser.parse_args()
     if args.command == "summarize":
-        from served_model import ServedModel  # noqa: PLC0415 - needs the server, which `table` does not
+        model = os.environ["SERVED_MODEL"]
+        url = args.base_url.rstrip("/") + "/tokenize"
 
-        model = ServedModel(args.base_url)
-        summary = summarize(args.data, args.traj_dir, model.count_tokens)
+        def count_tokens(text: str) -> int:
+            body = {"model": model, "prompt": text, "add_special_tokens": False}
+            return len(post(url, body, timeout=60.0)["tokens"]) if text else 0
+
+        summary = summarize(args.data, args.traj_dir, count_tokens)
         args.out.write_text(json.dumps(summary, indent=2))
-        sys.stdout.write(table([summary], [model.model]) + "\n")
+        sys.stdout.write(table([summary], [model]) + "\n")
+        return 0
+    if args.command == "general":
+        sys.stdout.write(general_table(args.runs, args.names.split(",")) + "\n")
         return 0
     summaries = [json.loads(p.read_text()) for p in args.summaries]
     names = args.names.split(",") if args.names else [p.parent.name for p in args.summaries]

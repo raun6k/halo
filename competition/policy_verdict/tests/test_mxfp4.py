@@ -8,7 +8,7 @@ import pytest
 torch = pytest.importorskip("torch")
 safetensors = pytest.importorskip("safetensors.torch")
 
-from quantize_mxfp4 import convert_checkpoint, dequantize_mxfp4, quantize_to_mxfp4
+from quantize_mxfp4 import convert_checkpoint, dequantize_mxfp4, quantize_to_mxfp4  # noqa: E402 - needs torch
 
 
 def test_mxfp4_roundtrip_shapes_and_cosine():
@@ -50,7 +50,7 @@ def test_convert_checkpoint_writes_valid_mxfp4_layout(tmp_path: Path):
     }
     safetensors.save_file(tensors, str(src / "model-00001-of-00001.safetensors"))
     (src / "model.safetensors.index.json").write_text(
-        json.dumps({"metadata": {}, "weight_map": {k: "model-00001-of-00001.safetensors" for k in tensors}})
+        json.dumps({"metadata": {}, "weight_map": dict.fromkeys(tensors, "model-00001-of-00001.safetensors")})
     )
     (src / "config.json").write_text(json.dumps({"model_type": "gpt_oss", "dtype": "bfloat16"}))
     (src / "tokenizer_config.json").write_text(json.dumps({"model_max_length": 131072}))

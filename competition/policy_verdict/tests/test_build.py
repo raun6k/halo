@@ -9,7 +9,7 @@ import httpx
 import pytest
 from openai import BadRequestError, PermissionDeniedError
 
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import build_dataset  # noqa: E402
 from items import HELD_OUT_INJECTION, INJECTION_CLASSES, parse_generated, plan_items  # noqa: E402

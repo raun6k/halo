@@ -1,15 +1,15 @@
-"""Training on Modal, 4x B200 at EP4: Stage C SFT (Halo's `sft`, rows from sft_rows.py) and Stage D SMPO (Halo's
-`smpo`, pairs from smpo_pairs.py), picked by `--method sft|smpo`. It runs this checkout's Halo
-(`halo/`, `scripts/`, `jinja-templates/` mounted over the image's /workspace, where its editable install points) on
-the 1.3.0 image, not the image's own copy: 1.3.0
-masks the analysis channel of a harmony row under the `<|start|>assistant` marker, which the checkout trains.
+"""Training on Modal, 4x B200 at EP4: Stage C v2 SFT (Halo's `sft`, rows from sft_rows_v2.py) and Stage D Offline GRPO
+(Halo's `offline.py`, groups from offline_grpo_data.py), picked by `--method sft_v2|offline_grpo`, plus native MXFP4
+re-quantization (`quantize`). Runs this checkout's Halo (`halo/`, `scripts/`, `jinja-templates/` mounted over the
+image's /workspace, where its editable install points) on the 1.3.0 image so the analysis channel trains under the
+`<|start|>assistant` marker.
+
 A run lives on the `halo-runs` Volume under /runs/<run>: its rows, the DatasetDict made from them, the config as run,
-the log and the merged bf16 checkpoint. `check` validates a run's config with the method's own Halo parser and renders
-its rows on CPU; `train` trains; `push` uploads the merged checkpoint to a private HF repo from a CPU container. From
-this folder:
-  modal run modal_sft.py::check --run <name> --rows <rows.jsonl> [--method smpo] [--overrides key=value,...]
-  modal run modal_sft.py::train --run <name> --rows <rows.jsonl> [--method smpo] [--overrides ...] [--test-rows N]
-  modal run modal_sft.py::push  --run <name> --repo <user>/<repo> [--step N (default the last checkpoint)]"""
+the log and the merged checkpoint. From this folder:
+  modal run modal_sft.py::check    --run <name> --rows <rows.jsonl> --method sft_v2|offline_grpo [--overrides k=v,...]
+  modal run modal_sft.py::train    --run <name> --rows <rows.jsonl> --method sft_v2|offline_grpo [--overrides ...] [--test-rows N]
+  modal run modal_sft.py::quantize --src-run <src> --dst-run <dst> [--step N]
+  modal run modal_sft.py::push     --run <name> --repo <user>/<repo> [--step N] [--revision main] [--no-private]"""
 
 from __future__ import annotations
 
@@ -26,9 +26,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 # Per method: its config, its Halo entry script, and the local folder a run's summary lands in.
 METHODS = {
-    "sft": {"config": "stage-c-sft.yaml", "script": "scripts/training/sft.py", "stage": "stage-c"},
     "sft_v2": {"config": "stage-c-v2-sft.yaml", "script": "scripts/training/sft.py", "stage": "stage-c"},
-    "smpo": {"config": "stage-d-smpo.yaml", "script": "scripts/training/preference/smpo.py", "stage": "stage-d"},
     "offline_grpo": {
         "config": "stage-d-offline-grpo.yaml",
         "script": "scripts/training/grpo/offline.py",
@@ -44,7 +42,6 @@ TEMPLATE = HALO / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja"
 MARKER = "<|start|>assistant"
 LOSS = re.compile(r"'(?:eval_)?loss': '?([0-9.eE+-]+|nan|inf)'?")
 LOGGED = re.compile(r"\{'(?:eval_)?loss': .*?\}")  # matches both training and eval logged metric dicts
-PREFERENCE_COLUMNS = ("prompt", "chosen", "rejected", "reasoning_effort")
 OFFLINE_GRPO_COLUMNS = ("prompt", "completions", "rewards", "reasoning_effort")
 
 app = modal.App("policy-verdict-training")
@@ -139,7 +136,12 @@ def validate_config(path: Path, method: str) -> list[str]:
     entry = load_entry_script(method)
     if method == "offline_grpo":
         parser = HaloArgumentParser(
-            (entry.OfflineGRPOScriptArguments, entry.OfflineGRPOConfig, entry.ModelArguments, entry.ParallelismArguments)
+            (
+                entry.OfflineGRPOScriptArguments,
+                entry.OfflineGRPOConfig,
+                entry.ModelArguments,
+                entry.ParallelismArguments,
+            )
         )
         script, grpo, model, parallel = parser.parse_yaml_file(str(path))
         return [
@@ -158,26 +160,6 @@ def validate_config(path: Path, method: str) -> list[str]:
             f"epochs {grpo.num_train_epochs}, max_steps {grpo.max_steps}, "
             f"max_prompt_length {grpo.max_prompt_length}, max_completion_length {grpo.max_completion_length}, "
             f"seed {grpo.seed}, report_to {grpo.report_to}",
-        ]
-    if method == "smpo":
-        parser = HaloArgumentParser(
-            (entry.SMPOScriptArguments, entry.SMPOConfig, entry.ModelArguments, entry.ParallelismArguments)
-        )
-        script, smpo, model, parallel = parser.parse_yaml_file(str(path))
-        return [
-            f"model {model.model_name_or_path}, peft {model.use_peft} r{model.lora_r}/a{model.lora_alpha} "
-            f"targets {model.lora_target_modules}",
-            f"template {script.chat_template}, force {script.force_chat_template}, "
-            f"effort field {script.reasoning_effort_field}",
-            f"reset_sinks {script.reset_sinks}, attn {model.attn_implementation}, balancing {script.moe_balancing}",
-            f"ep {parallel.expert_parallel_size} scope {parallel.ep_scope}, merge_expert_lora_on_save "
-            f"{parallel.merge_expert_lora_on_save}",
-            f"smpo beta {smpo.beta} margin {smpo.initial_margin}->{smpo.target_margin} loss {smpo.loss_type} "
-            f"chosen_sft_ratio {smpo.chosen_sft_ratio}",
-            f"lr {smpo.learning_rate} {smpo.lr_scheduler_type} warmup {smpo.warmup_steps}, "
-            f"batch {smpo.per_device_train_batch_size}x{smpo.gradient_accumulation_steps}x{GPUS}, "
-            f"epochs {smpo.num_train_epochs}, max_steps {smpo.max_steps}, max_length {smpo.max_length}, "
-            f"max_prompt_length {smpo.max_prompt_length}, seed {smpo.seed}, report_to {smpo.report_to}",
         ]
     parser = HaloArgumentParser(
         (entry.SFTScriptArguments, entry.SFTConfig, entry.ModelArguments, entry.ParallelismArguments)
@@ -250,56 +232,9 @@ def render_check(rows: list[dict]) -> list[str]:
     return notes
 
 
-def preference_check(rows: list[dict], max_prompt_length: int, max_length: int) -> list[str]:
-    """Every pair rendered and split as Halo's SMPO data path does (`render_preference_row`, the harmony template, the
-    row's effort): no pair may be dropped by the empty-reply filter, each reply must render as the analysis channel
-    holding its thinking and then its verdict, and no prompt or prompt + reply may exceed the lengths the config cuts
-    at. Returns the counts and the longest lengths seen."""
-    from transformers import AutoTokenizer  # noqa: PLC0415 - in the Halo image only
-
-    from halo.data.pipeline.preferences import is_empty_reply, render_preference_row  # noqa: PLC0415
-
-    tokenizer = AutoTokenizer.from_pretrained("openai/gpt-oss-safeguard-20b")
-    tokenizer.chat_template = TEMPLATE.read_text()
-    longest_prompt = longest_pair = 0
-    efforts: dict[str, int] = {}
-    for row in rows:
-        for side in ("chosen", "rejected"):
-            if is_empty_reply(row[side][-1]):
-                raise RuntimeError(f"pair {row['id']}: its {side} reply is empty, so Halo would drop the pair")
-        rendered = render_preference_row(
-            {k: row[k] for k in PREFERENCE_COLUMNS}, tokenizer, reasoning_effort_field="reasoning_effort"
-        )
-        if f"Reasoning: {row['reasoning_effort']}" not in rendered["prompt"]:
-            raise RuntimeError(f"pair {row['id']}: the prompt does not carry Reasoning: {row['reasoning_effort']}")
-        if "<|start|>developer<|message|>" not in rendered["prompt"]:
-            raise RuntimeError(f"pair {row['id']}: the policy is not rendered as the developer message")
-        prompt_tokens = len(tokenizer(rendered["prompt"], add_special_tokens=False)["input_ids"])
-        longest_prompt = max(longest_prompt, prompt_tokens)
-        for side in ("chosen", "rejected"):
-            reply = row[side][-1]
-            expected = (
-                "<|start|>assistant<|channel|>analysis<|message|>" + reply["thinking"] + "<|end|>"
-                "<|start|>assistant<|channel|>final<|message|>" + reply["content"] + "<|return|>"
-            )
-            if rendered[side] != expected:
-                raise RuntimeError(f"pair {row['id']}: {side} renders as {rendered[side][:300]!r}")
-            reply_tokens = len(tokenizer(rendered[side], add_special_tokens=False)["input_ids"])
-            longest_pair = max(longest_pair, prompt_tokens + reply_tokens)
-        efforts[row["reasoning_effort"]] = efforts.get(row["reasoning_effort"], 0) + 1
-    if longest_prompt > max_prompt_length or longest_pair > max_length:
-        raise RuntimeError(
-            f"longest prompt {longest_prompt} tokens (cut at {max_prompt_length}), longest prompt + reply "
-            f"{longest_pair} (cut at {max_length}): drop the long pairs in smpo_pairs.py"
-        )
-    return [
-        f"{len(rows)} pairs rendered, none empty, by effort {dict(sorted(efforts.items()))}; every reply renders as "
-        f"analysis(thinking) + final(verdict); longest prompt {longest_prompt} tokens, longest prompt + reply "
-        f"{longest_pair}"
-    ]
-
-
-def offline_grpo_check(rows: list[dict], max_prompt_length: int | None, max_completion_length: int | None) -> list[str]:
+def offline_grpo_check(
+    rows: list[dict], max_prompt_length: int | None, max_completion_length: int | None
+) -> list[str]:
     """Validate every Offline GRPO group row as `scripts/training/grpo/offline.py` renders it."""
     from transformers import AutoTokenizer  # noqa: PLC0415 - in the Halo image only
 
@@ -332,7 +267,9 @@ def offline_grpo_check(rows: list[dict], max_prompt_length: int | None, max_comp
                 "<|start|>assistant<|channel|>final<|message|>" + reply["content"] + "<|return|>"
             )
             if comp_text != expected:
-                raise RuntimeError(f"group {row.get('id', idx)}: completion rendered unexpectedly: {comp_text[:250]!r}")
+                raise RuntimeError(
+                    f"group {row.get('id', idx)}: completion rendered unexpectedly: {comp_text[:250]!r}"
+                )
             comp_tokens = len(tokenizer(comp_text, add_special_tokens=False)["input_ids"])
             longest_completion = max(longest_completion, comp_tokens)
             total_completions += 1
@@ -380,9 +317,7 @@ def write_dataset(run: str, test_rows: int, method: str) -> str:
     raw_rows = [json.loads(line) for line in rows_path.read_text(encoding="utf-8").split("\n") if line]
     train_idx, test_idx = split_indices_by_group(raw_rows, test_rows, seed=42)
     rows = load_dataset("json", data_files=str(rows_path), split="train")
-    if method == "smpo":
-        rows = rows.select_columns(list(PREFERENCE_COLUMNS))
-    elif method == "offline_grpo":
+    if method == "offline_grpo":
         rows = rows.select_columns(list(OFFLINE_GRPO_COLUMNS))
     data = DatasetDict({"train": rows.select(train_idx), "test": rows.select(test_idx)})
     data.save_to_disk(str(run_dir(run) / "dataset"))
@@ -390,8 +325,8 @@ def write_dataset(run: str, test_rows: int, method: str) -> str:
 
 
 def prepare(run: str, overrides_text: str, method: str) -> tuple[Path, list[str]]:
-    """Write the run's config, validate it, render its rows (a few of each kind for SFT, every pair for SMPO); the
-    notes say what was checked."""
+    """Write the run's config, validate it, and render its rows (a few of each kind for SFT, every group for
+    Offline GRPO); the notes say what was checked."""
     import yaml  # noqa: PLC0415 - in the Halo image only
 
     for sub in ("hf/datasets", "tmp"):
@@ -409,9 +344,6 @@ def prepare(run: str, overrides_text: str, method: str) -> tuple[Path, list[str]
     # "\n" only: str.splitlines also breaks at the U+2028 that a row may hold raw.
     text = (run_dir(run) / "rows.jsonl").read_text(encoding="utf-8")
     rows = [json.loads(line) for line in text.split("\n") if line]
-    if method == "smpo":
-        notes += preference_check(rows, config["max_prompt_length"], config["max_length"])
-        return path, notes
     if method == "offline_grpo":
         notes += offline_grpo_check(rows, config.get("max_prompt_length"), config.get("max_completion_length"))
         return path, notes
@@ -509,7 +441,9 @@ def quantize_mxfp4_remote(src_run: str, dst_run: str, step: int = 0) -> dict:
     sys.path.insert(0, str(OPT))
     from quantize_mxfp4 import convert_checkpoint  # noqa: PLC0415
 
-    checkpoints = sorted((run_dir(src_run) / "checkpoints").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    checkpoints = sorted(
+        (run_dir(src_run) / "checkpoints").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1])
+    )
     if step:
         checkpoints = [c for c in checkpoints if c.name == f"checkpoint-{step}"]
     if not checkpoints:
@@ -530,7 +464,7 @@ def upload_rows(run: str, rows: str) -> None:
 
 
 @app.local_entrypoint()
-def check(run: str, rows: str, overrides: str = "", method: str = "sft") -> None:
+def check(run: str, rows: str, overrides: str = "", method: str = "sft_v2") -> None:
     if method not in METHODS:
         raise SystemExit(f"--method {method}: use one of {sorted(METHODS)}")
     upload_rows(run, rows)
@@ -539,7 +473,7 @@ def check(run: str, rows: str, overrides: str = "", method: str = "sft") -> None
 
 
 @app.local_entrypoint()
-def train(run: str, rows: str, overrides: str = "", test_rows: int = 0, method: str = "sft") -> None:
+def train(run: str, rows: str, overrides: str = "", test_rows: int = 0, method: str = "sft_v2") -> None:
     if method not in METHODS:
         raise SystemExit(f"--method {method}: use one of {sorted(METHODS)}")
     upload_rows(run, rows)

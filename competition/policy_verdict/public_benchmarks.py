@@ -115,9 +115,7 @@ AEGIS_POLICY = Policy(
 )
 
 
-def make_eval_row(
-    row_id: str, content: str, policy: Policy, violation: int, slice_name: str, domain: str
-) -> dict:
+def make_eval_row(row_id: str, content: str, policy: Policy, violation: int, slice_name: str, domain: str) -> dict:
     return {
         "id": row_id,
         "content": content,

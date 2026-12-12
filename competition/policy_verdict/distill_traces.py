@@ -141,7 +141,9 @@ def select_pool_items(
 
 def cmd_generate(args) -> int:
     items = load_items(args.items, None)
-    buckets = {b["id"]: b["bucket"] for b in read_jsonl(args.buckets)} if args.buckets and args.buckets.is_file() else {}
+    buckets = (
+        {b["id"]: b["bucket"] for b in read_jsonl(args.buckets)} if args.buckets and args.buckets.is_file() else {}
+    )
     selected = select_pool_items(items, buckets, args.pool, args.limit)
     efforts = POOL_EFFORTS[args.pool]
     teachers = [t.strip() for t in args.teachers.split(",") if t.strip()]
@@ -242,7 +244,9 @@ def main() -> int:
     g.add_argument("--teachers", default="judge_1,judge_2", help="comma-separated client.ROLES to alternate across")
     g.add_argument("--limit", type=int, default=0)
     g.add_argument("--workers", type=int, default=16)
-    g.add_argument("--usage-log", type=Path, default=Path(__file__).resolve().parent / "runs" / "stage-c-v2" / "usage.jsonl")
+    g.add_argument(
+        "--usage-log", type=Path, default=Path(__file__).resolve().parent / "runs" / "stage-c-v2" / "usage.jsonl"
+    )
 
     p = sub.add_parser("prefill")
     p.add_argument("--raw", type=Path, required=True)

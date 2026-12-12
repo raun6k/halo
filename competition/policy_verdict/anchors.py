@@ -77,7 +77,9 @@ def cmd_collect(args) -> int:
         rows = rows[: args.limit]
     model = ServedModel(args.base_url)
     start = time.monotonic()
-    written, done, failed = run_jsonl(rows, args.out, lambda r: answer(model, r, args.max_tokens, args.effort), args.workers)
+    written, done, failed = run_jsonl(
+        rows, args.out, lambda r: answer(model, r, args.max_tokens, args.effort), args.workers
+    )
     out = read_jsonl(args.out)
     finished = sum(r["finish_reason"] == "stop" and bool(r["reasoning"]) and bool(r["content"].strip()) for r in out)
     logger.info(

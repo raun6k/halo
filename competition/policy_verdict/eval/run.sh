@@ -1,66 +1,84 @@
 #!/usr/bin/env bash
-# One-command reproduction of the Base vs Post-Trained Policy Verdict evaluation table.
-# Runs against public models and public datasets (zero tokens, zero installs, zero uploads).
+# The eval behind every published number: five policy-verdict suites at each effort level and seed, then MMLU-500 and
+# GSM8K-300. Run it inside Halo's vLLM image on one H200. It reads public models and datasets, needs no token,
+# installs and uploads nothing, and writes to /tmp.
 #
-# Usage (from halo repo root, inside the Halo vLLM image on 1x H200/H100/B200):
-#   bash competition/policy_verdict/eval/run.sh
+#   bash competition/policy_verdict/eval/run.sh                     # the base model and Apollo, then the comparison
+#   bash competition/policy_verdict/eval/run.sh <model> [revision]  # one model
 #
-# Optional overrides:
-#   EFFORTS=low,medium,high SEEDS=0,1,2 MODEL_REVISION=main OUT_DIR=/tmp/policy-verdict-eval \
-#     bash competition/policy_verdict/eval/run.sh
+# Overrides: EFFORTS=low,medium,high SEEDS=0,1,2 OUT_DIR=/tmp/policy-verdict-eval
+#            SUITES=frozen,firecrawl,toxicchat,xstest,aegis,mmlu,gsm8k
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
-OUT="${OUT_DIR:-$HERE/runs/eval/repro}"
-DATA_DIR="$OUT/data"
+OUT="${OUT_DIR:-/tmp/policy-verdict-eval}"
 EFFORTS="${EFFORTS:-low,medium,high}"
 SEEDS="${SEEDS:-0,1,2}"
-BASE_MODEL="${BASE_MODEL:-openai/gpt-oss-safeguard-20b}"
-FINETUNED_MODEL="${FINETUNED_MODEL:-raun4k/gpt-oss-safeguard-20b-verdict}"
-MODEL_REVISION="${MODEL_REVISION:-main}"
-DATASET_BASE_URL="https://huggingface.co/datasets/raun4k/policy-verdict-eval/resolve/main"
+SUITES="${SUITES:-frozen,firecrawl,toxicchat,xstest,aegis,mmlu,gsm8k}"
+BASE_MODEL="openai/gpt-oss-safeguard-20b"
+TUNED_MODEL="raun4k/gpt-oss-safeguard-20b-apollo"
+DATASET_URL="https://huggingface.co/datasets/raun4k/apollo-eval/resolve/main"
+export PYTHONDONTWRITEBYTECODE=1
 
-SUITES=(
-  "frozen:eval.jsonl"
-  "firecrawl:firecrawl_eval.jsonl"
-  "toxicchat:public_toxicchat.jsonl"
-  "xstest:public_xstest.jsonl"
-  "aegis:public_aegis.jsonl"
-)
+suite_file() {
+  case "$1" in
+    frozen) echo eval.jsonl ;;
+    firecrawl) echo firecrawl_eval.jsonl ;;
+    toxicchat | xstest | aegis) echo "public_$1.jsonl" ;;
+    mmlu) echo mmlu_500.jsonl ;;
+    gsm8k) echo gsm8k_300.jsonl ;;
+    *) echo "unknown suite '$1'" >&2; return 1 ;;
+  esac
+}
 
-mkdir -p "$DATA_DIR"
-for entry in "${SUITES[@]}"; do
-  file="${entry#*:}"
-  if [ ! -s "$DATA_DIR/$file" ]; then
-    echo "Downloading $file from raun4k/policy-verdict-eval..."
-    curl -fsSL "$DATASET_BASE_URL/$file" -o "$DATA_DIR/$file"
+mkdir -p "$OUT/data"
+OUT="$(cd "$OUT" && pwd)"
+IFS=',' read -ra suites <<< "$SUITES"
+for suite in "${suites[@]}"; do
+  file="$(suite_file "$suite")"
+  if [ ! -s "$OUT/data/$file" ]; then
+    curl -fsSL "$DATASET_URL/$file" -o "$OUT/data/$file.part"
+    mv "$OUT/data/$file.part" "$OUT/data/$file"
   fi
 done
 
 run_model() {
-  local label="$1" model="$2" rev="$3"
-  local cmd=""
-  for entry in "${SUITES[@]}"; do
-    local name="${entry%%:*}"
-    local file="${entry#*:}"
-    [ -n "$cmd" ] && cmd+=" && "
-    cmd+="bash eval_job.sh '$DATA_DIR/$file' '$OUT/$label/$name' '$EFFORTS' '$SEEDS'"
+  local label="$1" model="$2" revision="$3" cmd="set -e"
+  for suite in "${suites[@]}"; do
+    local data="$OUT/data/$(suite_file "$suite")" dir="$OUT/$label/$suite" env=""
+    case "$suite" in mmlu) env=exam_qa ;; gsm8k) env=react_math ;; esac
+    if [ -n "$env" ]; then
+      cmd+="; python3 eval_client.py --suite $env --data '$data' --out '$dir/greedy.jsonl'"
+    else
+      cmd+="; bash eval_job.sh '$data' '$dir' '$EFFORTS' '$SEEDS'"
+    fi
   done
-  echo "=== Evaluating $label ($model rev=${rev:-default}) ==="
-  MODEL_REVISION="$rev" bash "$HERE/serve.sh" "$model" "$cmd"
+  echo "=== $label: $model ${revision:+at $revision} ==="
+  MODEL_REVISION="$revision" bash "$HERE/serve.sh" "$model" "$cmd"
 }
 
-run_model "base" "$BASE_MODEL" ""
-run_model "verdict" "$FINETUNED_MODEL" "$MODEL_REVISION"
+if [ $# -gt 0 ]; then
+  labels=("${1//\//--}${2:+@$2}")
+  run_model "${labels[0]}" "$1" "${2:-}"
+else
+  labels=(base apollo)
+  run_model base "$BASE_MODEL" ""
+  run_model apollo "$TUNED_MODEL" main
+fi
 
-export PYTHONPATH="$ROOT:$HERE"
-for entry in "${SUITES[@]}"; do
-  name="${entry%%:*}"
-  echo ""
-  echo "================ $name ================"
-  python3 "$HERE/eval_metrics.py" table \
-    "$OUT/base/$name/summary.json" \
-    "$OUT/verdict/$name/summary.json" \
-    --names "base,verdict"
+names="$(IFS=,; echo "${labels[*]}")"
+for suite in "${suites[@]}"; do
+  files=()
+  for label in "${labels[@]}"; do
+    case "$suite" in
+      mmlu | gsm8k) files+=("$OUT/$label/$suite/greedy.jsonl") ;;
+      *) files+=("$OUT/$label/$suite/summary.json") ;;
+    esac
+  done
+  echo
+  echo "================ $suite ================"
+  case "$suite" in
+    mmlu | gsm8k) python3 "$HERE/eval_metrics.py" general "${files[@]}" --names "$names" ;;
+    *) python3 "$HERE/eval_metrics.py" table "${files[@]}" --names "$names" ;;
+  esac
 done

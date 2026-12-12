@@ -29,10 +29,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from client import read_jsonl
-from gold_items import gold_verdict, item_messages, load_items
+from gold_items import load_items
 from sft_rows import (
-    ANCHOR_FRACTION,
-    CHANNEL_LEAK,
     MAX_LENGTH,
     SEED,
     TOOL_CALL_LEAK,
@@ -156,23 +154,31 @@ def build_v2_rows(
                 elif t_pick is not None:
                     row = item_row(item, effort, t_pick["trace"], t_pick["reasoning_tokens"], "teacher_low", bucket)
                 elif b_pick is not None:
-                    row = item_row(item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_sample", bucket)
+                    row = item_row(
+                        item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_sample", bucket
+                    )
             elif effort == "medium":
                 if t_pick is not None:
                     row = item_row(item, effort, t_pick["trace"], t_pick["reasoning_tokens"], "teacher_med", bucket)
                 else:
                     b_pick = shortest(usable_here)
                     if b_pick is not None:
-                        row = item_row(item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_sample", bucket)
+                        row = item_row(
+                            item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_sample", bucket
+                        )
             else:  # high: keep full uncompressed audit trail
                 if bucket == "hard" and t_pick is not None:
                     row = item_row(item, effort, t_pick["trace"], t_pick["reasoning_tokens"], "teacher_high", bucket)
                 else:
                     b_pick = uncompressed_high(usable_here)
                     if b_pick is not None:
-                        row = item_row(item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_high", bucket)
+                        row = item_row(
+                            item, effort, b_pick["reasoning"], b_pick["reasoning_tokens"], "base_high", bucket
+                        )
                     elif t_pick is not None:
-                        row = item_row(item, effort, t_pick["trace"], t_pick["reasoning_tokens"], "teacher_high", bucket)
+                        row = item_row(
+                            item, effort, t_pick["trace"], t_pick["reasoning_tokens"], "teacher_high", bucket
+                        )
 
             if row is None:
                 stats[f"missing:{effort}:{bucket}"] += 1
@@ -187,7 +193,9 @@ def build_v2_rows(
                 stats[f"kept:{effort}"] += 1
 
     # Balance anchors across available efforts
-    want_anchors = round(anchor_fraction / (1 - anchor_fraction) * len(task_rows)) if anchors and anchor_fraction > 0 else 0
+    want_anchors = (
+        round(anchor_fraction / (1 - anchor_fraction) * len(task_rows)) if anchors and anchor_fraction > 0 else 0
+    )
     by_eff_anc: dict[str, list[dict]] = defaultdict(list)
     for a in anchors:
         if fits(a, MAX_LENGTH):
@@ -216,7 +224,7 @@ def summarize_v2(rows: list[dict], stats: Counter) -> str:
     viol = Counter(json.loads(r["messages"][-1]["content"])["violation"] for r in task)
     lines = [
         f"total rows: {len(rows)} (task={len(task)}, anchor={len(anc)})",
-        f"task label balance: viol=1 {viol[1]} ({100*viol[1]/max(1,len(task)):.1f}%), viol=0 {viol[0]} ({100*viol[0]/max(1,len(task)):.1f}%)",
+        f"task label balance: viol=1 {viol[1]} ({100 * viol[1] / max(1, len(task)):.1f}%), viol=0 {viol[0]} ({100 * viol[0] / max(1, len(task)):.1f}%)",
     ]
     for key in ("source", "reasoning_effort", "bucket", "slice"):
         c = Counter(r[key] for r in rows)
@@ -224,7 +232,9 @@ def summarize_v2(rows: list[dict], stats: Counter) -> str:
     for eff in EFFORTS:
         toks = [r["reasoning_tokens"] for r in task if r["reasoning_effort"] == eff]
         if toks:
-            lines.append(f"task reasoning tokens [{eff}]: med={statistics.median(toks):.0f}, mean={statistics.mean(toks):.0f}, p90={sorted(toks)[int(0.9*(len(toks)-1))]}")
+            lines.append(
+                f"task reasoning tokens [{eff}]: med={statistics.median(toks):.0f}, mean={statistics.mean(toks):.0f}, p90={sorted(toks)[int(0.9 * (len(toks) - 1))]}"
+            )
     lines.append("anchors by effort: " + str(dict(sorted(Counter(r["reasoning_effort"] for r in anc).items()))))
     lines += [f"stat {k}: {v}" for k, v in sorted(stats.items())]
     return "\n".join(lines) + "\n"

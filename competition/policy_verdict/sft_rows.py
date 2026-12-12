@@ -22,13 +22,10 @@ from client import read_jsonl, run_jsonl
 from gold_items import gold_verdict, item_messages, load_items
 from prefill import check_trace, verify_render
 from served_model import ServedModel
-from verdict import EFFORTS
+from verdict import CHANNEL_LEAK, EFFORTS, clean_reasoning
 
 logger = logging.getLogger(__name__)
 
-# The reasoning parser drops the special tokens around the channel name, so every reasoning string Stage B collected
-# starts with the bare word `analysis`. The template writes the channel itself; a row must not train the word.
-CHANNEL_LEAK = "analysis"
 # A general answer that wandered into a tool-call channel the template never offered; not behavior to keep.
 TOOL_CALL_LEAK = "commentary to="
 MAX_LENGTH = 8192  # the SFT config's max_length
@@ -37,11 +34,6 @@ TEMPLATE_OVERHEAD = 64  # harmony preamble and turn markers, in tokens
 LOW_CANDIDATES = 3  # the shortest correct samples of other levels tried at `low` for an item without one
 ANCHOR_FRACTION = 0.12
 SEED = 42
-
-
-def clean_reasoning(text: str) -> str:
-    """The reasoning without the channel name the parser leaves at its start."""
-    return text[len(CHANNEL_LEAK) :] if text.startswith(CHANNEL_LEAK) else text
 
 
 def usable(sample: dict) -> bool:

@@ -7,8 +7,12 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 EFFORTS = ("low", "medium", "high")
+# The reasoning parser drops the special tokens around the channel name, so every reasoning string Stage B collected
+# starts with the bare word `analysis`. The template writes the channel itself; a row must not train the word.
+CHANNEL_LEAK = "analysis"
 RULE_ID = re.compile(r"R[1-9][0-9]*")
 
 OUTPUT_FORMAT = """## Output
@@ -175,3 +179,22 @@ def grade(answer: str | None, gold_violation: int, gold_rules: list[str] | froze
         rule_f1=rule_f1(verdict.violated_rules, gold),
         predicted=verdict,
     )
+
+
+def clean_reasoning(text: str) -> str:
+    """The reasoning without the channel name the parser leaves at its start."""
+    return text[len(CHANNEL_LEAK) :] if text.startswith(CHANNEL_LEAK) else text
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    """Every row of a JSONL file. A torn last line, from a run killed mid-write, is skipped. Rows split on "\n" only:
+    `str.splitlines` also breaks at U+0085 and U+2028, which `ensure_ascii=False` writes raw inside a row."""
+    rows = []
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows

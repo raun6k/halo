@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from openai import OpenAI
+from verdict import read_jsonl
 
 logger = logging.getLogger(__name__)
 
@@ -140,20 +141,6 @@ def _append(path: Path, record: dict, lock: threading.Lock) -> None:
         with path.open("a", encoding="utf-8") as f:
             f.write(line)
             f.flush()
-
-
-def read_jsonl(path: Path) -> list[dict]:
-    """Every row of a JSONL file. A torn last line, from a run killed mid-write, is skipped. Rows split on "\n" only:
-    `str.splitlines` also breaks at U+0085 and U+2028, which `ensure_ascii=False` writes raw inside a row."""
-    rows = []
-    for line in path.read_text(encoding="utf-8").split("\n"):
-        if not line:
-            continue
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return rows
 
 
 def done_ids(path: Path) -> set[str]:

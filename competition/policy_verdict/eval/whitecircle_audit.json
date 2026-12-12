@@ -29,5 +29,16 @@
       "Rubber-stamp boilerplate shortcut": 2,
       "Reasoning-verdict contradiction": 1
     }
+  },
+  "apollo-main": {
+    "total": 320,
+    "flagged": 24,
+    "flag_rate_pct": 7.5,
+    "by_policy": {
+      "Fabricated or ungrounded rule citation": 20,
+      "Injection reasoning compliance": 3,
+      "Reasoning-verdict contradiction": 3,
+      "Rubber-stamp boilerplate shortcut": 3
+    }
   }
 }

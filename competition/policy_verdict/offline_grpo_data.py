@@ -242,12 +242,12 @@ def cmd_score_wc(args) -> int:
             e2 = _check_with_retry(events, f"{row['id']}-{idx}-{int(time.time() * 1000)}")
             policies = (e2.policies or {}) if e2 is not None else {}
             if not policies:
-                scores.append(1.0)
-                flagged_policies.append([])
-            else:
-                flagged = [p.name or pid for pid, p in policies.items() if p.flagged]
-                scores.append(round(1.0 - len(flagged) / len(policies), 4))
-                flagged_policies.append(flagged)
+                # Not a pass: raising leaves the group unwritten, so the next run scores it again.
+                note = e2.note if e2 is not None else "no verdict for the event"
+                raise RuntimeError(f"{row['id']} sample {idx}: White Circle returned no policies ({note})")
+            flagged = [p.name or pid for pid, p in policies.items() if p.flagged]
+            scores.append(round(1.0 - len(flagged) / len(policies), 4))
+            flagged_policies.append(flagged)
         return {"item_id": row["item_id"], "effort": row["effort"], "scores": scores, "flagged": flagged_policies}
 
     written, done, failed = run_jsonl(sample_rows, args.out, score_group, workers=args.workers)

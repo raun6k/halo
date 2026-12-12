@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import shutil
+import sys
 from pathlib import Path
 
 import torch
@@ -27,8 +27,22 @@ FP4_MAGNITUDES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 # Midpoints between consecutive E2M1 levels (round-to-nearest).
 FP4_THRESHOLDS = (0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0)
 FP4_LUT = (
-    0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
-    -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0,
+    0.0,
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    6.0,
+    -0.0,
+    -0.5,
+    -1.0,
+    -1.5,
+    -2.0,
+    -3.0,
+    -4.0,
+    -6.0,
 )
 BLOCK_SIZE = 32
 
@@ -208,7 +222,7 @@ def convert_checkpoint(input_dir: Path, output_dir: Path, max_shard_gb: float = 
         "quantized_expert_tensors": quantized_count,
         "total_tensors": len(new_weight_map),
         "num_shards": n_shards,
-        "total_gb": round(total_out_bytes / (1024**3), 3),
+        "total_gib": round(total_out_bytes / (1024**3), 3),
         "min_roundtrip_cosine": round(min_cos, 6),
     }
 
@@ -221,7 +235,7 @@ def main() -> None:
     p.add_argument("--no-verify", action="store_true")
     args = p.parse_args()
     stats = convert_checkpoint(args.input_dir, args.output_dir, args.max_shard_gb, verify=not args.no_verify)
-    print(json.dumps(stats, indent=2))
+    sys.stdout.write(json.dumps(stats, indent=2) + "\n")
 
 
 if __name__ == "__main__":

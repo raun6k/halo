@@ -13,7 +13,8 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
-from client import PRICES, PROVIDERS, ROLES, Client, read_jsonl as _read_jsonl, run_jsonl
+from client import PRICES, PROVIDERS, ROLES, Client, run_jsonl
+from client import read_jsonl as _read_jsonl
 from items import ItemSpec, generator_messages, parse_generated, plan_items
 from labels import JUDGES, is_kept, judge_item, train_rule_kept
 from policies import PolicySpec, parse_policy, plan_policies, writer_messages
