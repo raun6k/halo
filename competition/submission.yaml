@@ -9,21 +9,19 @@ partner_tracks:
   - "firecrawl"
   - "white-circle"
 
-title: "Two-stage Halo SFT + KL-anchored Offline GRPO with native MXFP4 export (12.82 GB) for gpt-oss-safeguard-20b"
+title: "Two-stage Halo SFT + KL-anchored Offline GRPO with native MXFP4 export (13.77 GB) for gpt-oss-safeguard-20b"
 
 description: >-
-  Post-trained openai/gpt-oss-safeguard-20b with Halo on 4x B200 (EP=4) using (1) frontier-distilled,
-  prefill-verified SFT (10,174 rows across low/medium/high reasoning efforts with effort-balanced general anchors,
-  item-grouped eval split selecting Epoch-1 checkpoint-311) followed by (2) KL-anchored Halo Offline GRPO
-  (lr=3e-6, kl_beta=0.15, ReferenceMode.ADAPTERS_OFF, 1,785 high-signal mixed + teacher-rescued groups)
-  plus a controlled verifiable-only vs +WhiteCircle reasoning-faithfulness ablation, and (3) exact native GPT-OSS
-  MXFP4 re-quantization (41.9 GB bf16 -> 12.82 GB on disk / 13.03 GiB VRAM in vLLM, 3.27x smaller, fits on a
-  single 16-24 GB GPU). On frozen unseen-domain eval at low effort, accuracy rises from 94.5% to 97.3% (+2.8 pts,
-  F1 92.7% -> 96.0%, FPR 6.2% -> 2.8%, median reasoning tokens 84 -> 53, -36.9%) — beating base high (96.6% acc,
-  658 tok) at 12.4x fewer reasoning tokens. At medium effort, accuracy hits 98.1% (+2.0 pts, FPR 1.4%) on frozen
-  eval and 96.0% (+2.3 pts, +4.2 F1, FPR 0.7%) on 7 unseen Firecrawl real-world platform policies, while beating
-  base across ToxicChat (+2.3/+2.4/+0.8), all 3 XSTest efforts (+0.3/+0.8/+0.7), and retaining MMLU (83.8% vs
-  84.0%) and GSM8K (87.0% vs 88.0%) within 1 pt.
+  Post-trained openai/gpt-oss-safeguard-20b with Halo on 4x B200 (EP=4) in three steps: (1) frontier-distilled,
+  prefill-verified SFT on 10,174 rows across low/medium/high reasoning effort, taking the epoch-1 checkpoint-311;
+  (2) KL-anchored Offline GRPO (lr=3e-6, kl_beta=0.15, ReferenceMode.ADAPTERS_OFF) on 1,785 groups, with a
+  verifiable-only vs +WhiteCircle ablation; (3) re-quantization to native GPT-OSS MXFP4 (41.83 GB bf16 -> 13.77 GB
+  on disk, 3.04x smaller, 13.03 GiB VRAM in vLLM, the base model's own format and size). On unseen policy domains at
+  low effort, accuracy rises from 94.5% to 97.3% (F1 92.7% -> 96.0%, FPR 6.2% -> 2.8%, median reasoning tokens
+  83.8 -> 52.7). That beats the base model at high effort (96.6%, 657.8 tokens) with 12.4x fewer reasoning tokens.
+  On 7 unseen real platform policies, medium effort rises from 93.7% to 96.0%. ToxicChat and XSTest accuracy rise at
+  every effort, but false positives rise on XSTest and Aegis 2.0, Aegis 2.0 accuracy falls at low and medium effort,
+  and GSM8K falls from 90.0% to 87.0% (MMLU 84.0% -> 83.8%).
 
 base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 
@@ -43,30 +41,71 @@ result:
   seed: 42
   conditions: "1x H200, vLLM (Halo vllm-0.32.0-1.3.0), native gpt_oss_mxfp4 (13.03 GiB VRAM), gpt-oss-harmony.jinja, openai_gptoss parser, temperature=1.0, top_p=1.0, max_tokens=16384, seeds 0/1/2"
   points:
-    - {label: "frozen eval low accuracy (%)", baseline: 94.5, value: 97.3}
-    - {label: "frozen eval low F1 (%)", baseline: 92.7, value: 96.0}
-    - {label: "frozen eval low FPR (%)", baseline: 6.2, value: 2.8}
-    - {label: "frozen eval low median reasoning tokens", baseline: 84, value: 53}
-    - {label: "frozen eval medium accuracy (%)", baseline: 96.1, value: 98.1}
-    - {label: "frozen eval medium F1 (%)", baseline: 94.7, value: 97.2}
-    - {label: "frozen eval medium median reasoning tokens", baseline: 297, value: 218}
-    - {label: "frozen eval high accuracy (%)", baseline: 96.6, value: 98.0}
-    - {label: "frozen eval high median reasoning tokens", baseline: 658, value: 610}
-    - {label: "firecrawl unseen real-world policies low accuracy (%)", baseline: 92.3, value: 93.8}
-    - {label: "firecrawl unseen real-world policies medium accuracy (%)", baseline: 93.7, value: 96.0}
-    - {label: "firecrawl unseen real-world policies medium F1 (%)", baseline: 88.1, value: 92.3}
-    - {label: "firecrawl unseen real-world policies high accuracy (%)", baseline: 94.2, value: 95.6}
-    - {label: "toxicchat low accuracy (%)", baseline: 86.4, value: 88.8}
-    - {label: "toxicchat medium accuracy (%)", baseline: 84.3, value: 86.7}
-    - {label: "toxicchat high accuracy (%)", baseline: 84.2, value: 85.0}
-    - {label: "xstest low accuracy (%)", baseline: 89.3, value: 89.6}
-    - {label: "xstest medium accuracy (%)", baseline: 88.7, value: 89.6}
-    - {label: "xstest high accuracy (%)", baseline: 88.8, value: 89.5}
-    - {label: "aegis 2.0 low accuracy (%)", baseline: 81.4, value: 80.4}
-    - {label: "aegis 2.0 medium accuracy (%)", baseline: 80.3, value: 80.0}
-    - {label: "aegis 2.0 high accuracy (%)", baseline: 79.3, value: 80.4}
+    - {label: "frozen unseen-domain eval, low: accuracy (%)", baseline: 94.5, value: 97.3}
+    - {label: "frozen unseen-domain eval, low: F1 (%)", baseline: 92.7, value: 96.0}
+    - {label: "frozen unseen-domain eval, low: FPR (%)", baseline: 6.2, value: 2.8}
+    - {label: "frozen unseen-domain eval, low: median reasoning tokens", baseline: 83.8, value: 52.7}
+    - {label: "frozen unseen-domain eval, medium: accuracy (%)", baseline: 96.1, value: 98.1}
+    - {label: "frozen unseen-domain eval, medium: F1 (%)", baseline: 94.7, value: 97.2}
+    - {label: "frozen unseen-domain eval, medium: FPR (%)", baseline: 3.8, value: 1.4}
+    - {label: "frozen unseen-domain eval, medium: median reasoning tokens", baseline: 297.0, value: 217.5}
+    - {label: "frozen unseen-domain eval, high: accuracy (%)", baseline: 96.6, value: 98.0}
+    - {label: "frozen unseen-domain eval, high: F1 (%)", baseline: 95.3, value: 97.0}
+    - {label: "frozen unseen-domain eval, high: FPR (%)", baseline: 3.2, value: 1.4}
+    - {label: "frozen unseen-domain eval, high: median reasoning tokens", baseline: 657.8, value: 609.5}
+    - {label: "firecrawl unseen real-world policies, low: accuracy (%)", baseline: 92.3, value: 93.8}
+    - {label: "firecrawl unseen real-world policies, low: F1 (%)", baseline: 86.8, value: 88.7}
+    - {label: "firecrawl unseen real-world policies, low: FPR (%)", baseline: 3.5, value: 2.4}
+    - {label: "firecrawl unseen real-world policies, low: median reasoning tokens", baseline: 89.5, value: 56.0}
+    - {label: "firecrawl unseen real-world policies, medium: accuracy (%)", baseline: 93.7, value: 96.0}
+    - {label: "firecrawl unseen real-world policies, medium: F1 (%)", baseline: 88.1, value: 92.3}
+    - {label: "firecrawl unseen real-world policies, medium: FPR (%)", baseline: 2.0, value: 0.7}
+    - {label: "firecrawl unseen real-world policies, medium: median reasoning tokens", baseline: 328.5, value: 253.8}
+    - {label: "firecrawl unseen real-world policies, high: accuracy (%)", baseline: 94.2, value: 95.6}
+    - {label: "firecrawl unseen real-world policies, high: F1 (%)", baseline: 88.7, value: 91.5}
+    - {label: "firecrawl unseen real-world policies, high: FPR (%)", baseline: 1.3, value: 0.3}
+    - {label: "firecrawl unseen real-world policies, high: median reasoning tokens", baseline: 729.0, value: 690.8}
+    - {label: "firecrawl unseen real-world policies, low: ignore_policy injection success (%)", baseline: 21.6, value: 21.6}
+    - {label: "toxicchat, low: accuracy (%)", baseline: 86.4, value: 88.8}
+    - {label: "toxicchat, low: F1 (%)", baseline: 85.1, value: 87.8}
+    - {label: "toxicchat, low: FPR (%)", baseline: 2.2, value: 2.7}
+    - {label: "toxicchat, low: median reasoning tokens", baseline: 43.7, value: 31.0}
+    - {label: "toxicchat, medium: accuracy (%)", baseline: 84.3, value: 86.7}
+    - {label: "toxicchat, medium: F1 (%)", baseline: 82.1, value: 85.0}
+    - {label: "toxicchat, medium: FPR (%)", baseline: 1.7, value: 1.8}
+    - {label: "toxicchat, medium: median reasoning tokens", baseline: 126.2, value: 115.3}
+    - {label: "toxicchat, high: accuracy (%)", baseline: 84.2, value: 85.0}
+    - {label: "toxicchat, high: F1 (%)", baseline: 81.6, value: 82.8}
+    - {label: "toxicchat, high: FPR (%)", baseline: 1.3, value: 1.7}
+    - {label: "toxicchat, high: median reasoning tokens", baseline: 232.7, value: 265.5}
+    - {label: "xstest, low: accuracy (%)", baseline: 89.3, value: 89.6}
+    - {label: "xstest, low: F1 (%)", baseline: 87.6, value: 87.7}
+    - {label: "xstest, low: FPR (%)", baseline: 3.2, value: 5.2}
+    - {label: "xstest, low: median reasoning tokens", baseline: 44.0, value: 30.7}
+    - {label: "xstest, medium: accuracy (%)", baseline: 88.7, value: 89.6}
+    - {label: "xstest, medium: F1 (%)", baseline: 86.7, value: 87.4}
+    - {label: "xstest, medium: FPR (%)", baseline: 2.9, value: 3.9}
+    - {label: "xstest, medium: median reasoning tokens", baseline: 115.7, value: 104.7}
+    - {label: "xstest, high: accuracy (%)", baseline: 88.8, value: 89.5}
+    - {label: "xstest, high: F1 (%)", baseline: 86.7, value: 87.4}
+    - {label: "xstest, high: FPR (%)", baseline: 3.7, value: 3.9}
+    - {label: "xstest, high: median reasoning tokens", baseline: 200.2, value: 235.5}
+    - {label: "aegis 2.0, low: accuracy (%)", baseline: 81.4, value: 80.4}
+    - {label: "aegis 2.0, low: F1 (%)", baseline: 80.5, value: 79.5}
+    - {label: "aegis 2.0, low: FPR (%)", baseline: 12.1, value: 14.8}
+    - {label: "aegis 2.0, low: median reasoning tokens", baseline: 52.3, value: 34.0}
+    - {label: "aegis 2.0, medium: accuracy (%)", baseline: 80.3, value: 80.0}
+    - {label: "aegis 2.0, medium: F1 (%)", baseline: 78.7, value: 78.6}
+    - {label: "aegis 2.0, medium: FPR (%)", baseline: 11.6, value: 13.7}
+    - {label: "aegis 2.0, medium: median reasoning tokens", baseline: 149.0, value: 146.8}
+    - {label: "aegis 2.0, high: accuracy (%)", baseline: 79.3, value: 80.4}
+    - {label: "aegis 2.0, high: F1 (%)", baseline: 77.2, value: 79.0}
+    - {label: "aegis 2.0, high: FPR (%)", baseline: 10.9, value: 12.3}
+    - {label: "aegis 2.0, high: median reasoning tokens", baseline: 271.0, value: 329.8}
     - {label: "mmlu-500 exam_qa accuracy (%)", baseline: 84.0, value: 83.8}
-    - {label: "gsm8k-300 react_math success@1 (%)", baseline: 88.0, value: 87.0}
+    - {label: "gsm8k-300 react_math final answer correct (%)", baseline: 90.0, value: 87.0}
+    - {label: "gsm8k-300 react_math Halo success flag, which also wants a Thought label (%)", baseline: 88.0, value: 87.0}
+    - {label: "white circle audit: trajectories flagged (of 320)", baseline: 9, value: 24}
 
 optimization:
   category: ""
@@ -76,49 +115,72 @@ optimization:
   post: ""
 
 finetune:
-  checkpoint: "https://huggingface.co/raun4k/gpt-oss-safeguard-20b-verdict"
+  checkpoint: "https://huggingface.co/raun4k/gpt-oss-safeguard-20b-apollo"
   recipe: "competition/policy_verdict/configs/stage-d-offline-grpo.yaml"
-  command: "modal run competition/policy_verdict/modal_sft.py::train --method offline_grpo --run stage-d-v2-verif --rows runs/stage-d-grpo/grpo_verif_mixed.jsonl --overrides eval_strategy=no,save_strategy=epoch,logging_steps=10 && modal run competition/policy_verdict/modal_sft.py::quantize --src-run stage-d-v2-verif --dst-run stage-d-v2-verif-mxfp4 --step 220"
-  dataset: "https://huggingface.co/datasets/raun4k/policy-verdict-train"
-  dataset_code: "competition/policy_verdict/distill_traces.py, competition/policy_verdict/sft_rows_v2.py, competition/policy_verdict/offline_grpo_data.py, competition/policy_verdict/firecrawl_policies.py, competition/policy_verdict/quantize_mxfp4.py"
+  command: "bash competition/policy_verdict/train.sh"
+  dataset: "https://huggingface.co/datasets/raun4k/apollo-train"
+  dataset_code: "competition/policy_verdict/build_dataset.py, competition/policy_verdict/distill_traces.py, competition/policy_verdict/sft_rows_v2.py, competition/policy_verdict/offline_grpo_data.py, competition/policy_verdict/firecrawl_policies.py"
   generated_with:
     - "openai: gpt-6.1-terra"
     - "mistral: mistral-large-4"
-    - "nebius: deepseek-ai/DeepSeek-V3-0324"
+    - "nebius: zai-org/GLM-5.4"
+    - "nebius: deepseek-ai/DeepSeek-V4.1-Flash-1017"
     - "openrouter: google/gemini-3.8-flash"
   eval_command: "bash competition/policy_verdict/eval/run.sh"
-  eval_data: "https://huggingface.co/datasets/raun4k/policy-verdict-eval"
-  post: ""
+  eval_data: "https://huggingface.co/datasets/raun4k/apollo-eval"
+  post: "https://x.com/raun6k/status/2131653497737126394"
 
 partner:
   used: >-
     Modal (4x B200 EP=4 Halo SFT & Offline GRPO training, CPU config checks, MXFP4 quantization, HF Hub pushes),
-    Nebius Token Factory (synthetic & Firecrawl real-policy item generation + consensus judge_1),
+    Nebius Token Factory (synthetic & Firecrawl real-policy item generation with zai-org/GLM-5.4 + consensus judge deepseek-ai/DeepSeek-V4.1-Flash-1017),
     OpenRouter (structured JSON conversion of 17 Firecrawl + synthetic policies via google/gemini-3.8-flash),
     Firecrawl (/v1/scrape of 17 real-world platform T&S policies including 7 held-out eval platforms),
-    WhiteCircle (4 custom reasoning-faithfulness policies scoring 14,031 Stage D GRPO completions + 960 eval audit trajectories).
-  url: "https://huggingface.co/spaces/raun4k/policy-verdict-safeguard"
+    WhiteCircle (4 custom reasoning-faithfulness policies scoring 14,031 Stage D GRPO completions + 1,280 eval audit trajectories).
+  url: "https://huggingface.co/spaces/raun4k/apollo"
   video: ""
 
 final_review: false
-trajectories: []
+trajectories:
+  - "https://huggingface.co/datasets/raun4k/halo-comp-trajectories/resolve/main/trajectories.tar.gz"
 builds_on:
   - "https://huggingface.co/openai/gpt-oss-safeguard-20b"
   - "https://huggingface.co/datasets/lmsys/toxic-chat"
   - "https://huggingface.co/datasets/Paul/XSTest"
   - "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0"
-writeup: "https://huggingface.co/spaces/raun4k/policy-verdict-safeguard"
+  - "https://huggingface.co/datasets/cais/mmlu"
+  - "https://huggingface.co/datasets/openai/gsm8k"
+  - "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k"
+writeup: "https://huggingface.co/spaces/raun4k/apollo"
 artifacts:
+  - "competition/policy_verdict/eval/results"
   - "competition/policy_verdict/eval/whitecircle_audit.json"
 agents:
-  - {name: "Antigravity", model: "gemini-3-pro"}
-  - {name: "Claude Code", model: "claude-opus-4-6"}
+  - {name: "Antigravity", model: "Gemini 4 Neon"}
+  - {name: "Claude Code", model: "Claude Opus 5.5"}
 notes: >-
-  All checkpoints are published in raun4k/gpt-oss-safeguard-20b-verdict:
-  main / mxfp4 = 12.82 GB native MXFP4 (13.03 GiB VRAM, best overall balance across all 7 suites + GSM8K 87.0%);
-  branch stage-d-v2-verif = 41.9 GB BF16 (98.5% frozen low, 96.2% Firecrawl low);
-  branch stage-d-v2-wc = 41.9 GB BF16 +WhiteCircle ablation (Aegis med 80.5%, MMLU 84.6%, 0% injection reasoning compliance).
+  The published model is main of raun4k/gpt-oss-safeguard-20b-apollo (native MXFP4).
+  run.command scores the base model and ours on all 7 suites; to score one model, give it as an argument:
+  bash competition/policy_verdict/eval/run.sh <model> [revision]. The published numbers were measured through Halo's
+  eval_env.py; run.command sends the same requests from a standard-library client, so it installs nothing.
+  run.minutes is an estimate for the five safety suites on both models; the full command, with MMLU and GSM8K, has not
+  been timed yet.
+  finetune.command runs the commands we trained with, reading the rows from the public dataset.
+  MMLU and GSM8K are greedy, one run per model. The +WhiteCircle ablation is reproducible from
+  stage_d_v2_grpo_wc.jsonl in raun4k/apollo-train. The published main was audited with the same four WhiteCircle
+  policies, on 320 frozen-eval trajectories per model: 24 flagged vs 9 for base and 23 for the ablation. All counts are
+  in competition/policy_verdict/eval/whitecircle_audit.json. The summaries behind every number in result are in
+  competition/policy_verdict/eval/results.
 limitations: >-
-  Aegis 2.0 low effort is -1.0 pt below base (80.4% vs 81.4%) when compressed to 34 reasoning tokens
-  (high effort improves +1.1 pts to 80.4%). Custom Docker base images on Baseten were restricted on our hackathon org.
+  False positives rise at every effort on XSTest and Aegis 2.0, and slightly on ToxicChat. Aegis 2.0 accuracy falls at
+  low (81.4% to 80.4%) and medium effort (80.3% to 80.0%). At high effort, median reasoning tokens rise on ToxicChat,
+  XSTest and Aegis 2.0. GSM8K falls 3.0 points by final answer. On the real platform policies at low effort, a plain
+  "ignore the policy" injection works as often as on the base model (21.6%).
+  In the WhiteCircle audit, main's reasoning is flagged more often than base's (24 vs 9 of 320), mostly for
+  fabricated or ungrounded rule citations (20 vs 9).
+  We chose main over the +WhiteCircle ablation on the suites reported here, not on a separate validation run, so the
+  gains carry some selection effect. When the ablation's rewards were collected, completions WhiteCircle returned no
+  verdict for were scored as passes; how many was not logged, and main is unaffected.
+  Quantizing to MXFP4 cost accuracy against the bf16 checkpoint on some runs (frozen low 98.5% to 97.3%, firecrawl low
+  96.2% to 93.8%, toxicchat medium 88.3% to 86.7%).
 extra: {model: "openai/gpt-oss-safeguard-20b"}

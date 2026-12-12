@@ -1,7 +1,7 @@
 ---
-title: Policy-Verdict Safeguard 20B (Halo Competition)
+title: Apollo — Policy-Following Safety Reasoning
 emoji: 🛡️
-colorFrom: indigo
+colorFrom: gray
 colorTo: gray
 sdk: static
 pinned: true

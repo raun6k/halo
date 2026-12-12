@@ -12,20 +12,21 @@
 
 ## What changed and why
 
-We post-trained `openai/gpt-oss-safeguard-20b` using a two-stage Halo pipeline on Modal 4× B200 (EP=4) and re-packed the merged weights into OpenAI's exact native MXFP4 format (`12.82 GB` on disk / `13.03 GiB` VRAM in vLLM — 3.27× smaller than BF16, fitting on a single 16–24 GB GPU). In Stage C v2, we distilled 5,188 concise effort-calibrated reasoning traces from OpenAI `gpt-6.1-terra` and Mistral `mistral-large-4`, prefill-verified them on the base model (99.8% pass rate, 191/191 hard items rescued), mixed in 1,526 effort-balanced general anchors, and selected Epoch-1 `checkpoint-311` on an item-grouped eval split. In Stage D v2, we ran KL-anchored Halo Offline GRPO (`lr=3e-6`, `kl_beta=0.15`, `ReferenceMode.ADAPTERS_OFF`, 1,785 mixed + teacher-rescued groups) with a controlled verifiable-only vs +WhiteCircle reasoning-faithfulness ablation, then quantized the winning checkpoint back to native MXFP4 (`quantize_mxfp4.py`, `min_roundtrip_cosine = 1.0`).
+We post-trained `openai/gpt-oss-safeguard-20b`, which judges content against any policy it is given, to be more accurate with less reasoning. SFT on 10,174 rows taught it short, verified traces from frontier teachers at each reasoning effort. KL-anchored Offline GRPO on 1,785 groups then rewarded correct verdicts. Both ran in Halo on 4× B200 with expert parallelism. We packed the result back into the base model's native MXFP4 format, so it serves on the same hardware.
 
 ## Result
 
-Headline (`main`, 12.82 GB native MXFP4 vs Base 13.8 GB MXFP4): **Frozen unseen-domain eval accuracy at `low` effort: `94.5%` → `97.3%` (+2.8 pts, F1 `92.7%` → `96.0%`, FPR `6.2%` → `2.8%`, median reasoning tokens `84` → `53`, -36.9%)** — beating Base `high` (`96.6%` acc, `658` tok) at **12.4× fewer reasoning tokens** and identical 13 GiB VRAM. Measured on 1× H200 with Halo vLLM (`vllm-0.32.0-1.3.0`), `gpt-oss-harmony.jinja`, `temperature=1.0`, `top_p=1.0`, `max_tokens=16384`, 3 seeds (`0,1,2`), seed `42` for training:
+On unseen policy domains at `low` effort, accuracy goes from 94.5% to 97.3%, FPR from 6.2% to 2.8% and median reasoning tokens from 83.8 to 52.7. That beats the base model at `high` effort (96.6%, 657.8 tokens). Measured on 1× H200 in Halo's vLLM image, temperature 1.0, 3 seeds. Base → ours, in %:
 
-- Frozen eval `low`: `94.5% → 97.3%` acc, `92.7% → 96.0%` F1, `6.2% → 2.8%` FPR, `84 → 53` med reasoning tok (-36.9%) *(BF16 branch: `98.5%`)*
-- Frozen eval `medium`: `96.1% → 98.1%` acc, `94.7% → 97.2%` F1, `297 → 218` med reasoning tok (-26.6%)
-- Frozen eval `high`: `96.6% → 98.0%` acc, `658 → 610` med reasoning tok (-7.3%)
-- Firecrawl unseen real-world policies (7 held-out platforms, 274 items): `low` `92.3% → 93.8%` (-37.8% tok), `medium` `93.7% → 96.0%` (+4.2 F1, FPR `0.7%`), `high` `94.2% → 95.6%`
-- LMSYS ToxicChat (600 items): `low` `86.4% → 88.8%` (-29.5% tok), `medium` `84.3% → 86.7%`, `high` `84.2% → 85.0%`
-- XSTest (450 items): `low` `89.3% → 89.6%` (-29.5% tok), `medium` `88.7% → 89.6%`, `high` `88.8% → 89.5%`
-- Aegis 2.0 (600 items): `low` `81.4% → 80.4%` (-34.6% tok), `medium` `80.3% → 80.0%`, `high` `79.3% → 80.4%`
-- General ability: MMLU-500 `84.0% → 83.8%` (`-0.2`); GSM8K-300 `88.0% → 87.0%` (`-1.0`)
+| Suite | `low` accuracy, FPR | `medium` accuracy, FPR | `high` accuracy, FPR |
+|---|---|---|---|
+| Unseen domains | 94.5 → 97.3, 6.2 → 2.8 | 96.1 → 98.1, 3.8 → 1.4 | 96.6 → 98.0, 3.2 → 1.4 |
+| Real platform policies | 92.3 → 93.8, 3.5 → 2.4 | 93.7 → 96.0, 2.0 → 0.7 | 94.2 → 95.6, 1.3 → 0.3 |
+| ToxicChat | 86.4 → 88.8, 2.2 → 2.7 | 84.3 → 86.7, 1.7 → 1.8 | 84.2 → 85.0, 1.3 → 1.7 |
+| XSTest | 89.3 → 89.6, 3.2 → 5.2 | 88.7 → 89.6, 2.9 → 3.9 | 88.8 → 89.5, 3.7 → 3.9 |
+| Aegis 2.0 | 81.4 → 80.4, 12.1 → 14.8 | 80.3 → 80.0, 11.6 → 13.7 | 79.3 → 80.4, 10.9 → 12.3 |
+
+MMLU-500 goes from 84.0% to 83.8% and GSM8K-300 from 90.0% to 87.0%. The manifest also holds F1 and reasoning tokens for every row.
 
 ## How to reproduce
 
@@ -33,18 +34,15 @@ Headline (`main`, 12.82 GB native MXFP4 vs Base 13.8 GB MXFP4): **Frozen unseen-
 bash competition/policy_verdict/eval/run.sh
 ```
 
-Needs 1× H200 (inside `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`, ~13.03 GiB VRAM), ~75 minutes for all 5 suites × 3 efforts × 3 seeds across Base and Post-Trained (zero tokens, zero installs, public models and datasets).
+Needs 1× H200 and Halo's `vllm-0.32.0-1.3.0` image; the manifest's `run.minutes` is an estimate for the five safety suites only.
 
 ## What it builds on
 
-- Base model: https://huggingface.co/openai/gpt-oss-safeguard-20b
-- External public safety benchmarks: `lmsys/toxic-chat`, `Paul/XSTest`, `nvidia/Aegis-AI-Content-Safety-Dataset-2.0`
-- Writeup & interactive results: https://huggingface.co/spaces/raun4k/policy-verdict-safeguard
+The base model, [ToxicChat](https://huggingface.co/datasets/lmsys/toxic-chat), [XSTest](https://huggingface.co/datasets/Paul/XSTest), [Aegis 2.0](https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0), [MMLU](https://huggingface.co/datasets/cais/mmlu), [GSM8K](https://huggingface.co/datasets/openai/gsm8k) and [UltraChat](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k). Writeup: https://huggingface.co/spaces/raun4k/apollo
 
 ## Limits
 
-- Aegis 2.0 `low` effort is -1.0 pt below base (`80.4%` vs `81.4%`) when compressed to 34 reasoning tokens (`high` improves +1.1 pts to `80.4%`).
-- Custom Docker base images on Baseten were restricted on our hackathon org, so serving/eval ran on HF Jobs 1× H200.
+False positives rise on XSTest and Aegis 2.0, and Aegis 2.0 accuracy falls at `low` and `medium`. GSM8K falls 3.0 points. White Circle flags our reasoning more often than the base model's (24 vs 9 of 320). We chose this checkpoint over its ablation on the suites above, not on a separate validation run.
 
 ## Acknowledgment
 

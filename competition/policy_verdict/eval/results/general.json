@@ -1,0 +1,46 @@
+{
+  "base": {
+    "mmlu": {
+      "n": 500,
+      "correct": 420
+    },
+    "gsm8k": {
+      "n": 300,
+      "final_answer_correct": 270,
+      "halo_success_flag": 264
+    }
+  },
+  "apollo": {
+    "mmlu": {
+      "n": 500,
+      "correct": 419
+    },
+    "gsm8k": {
+      "n": 300,
+      "final_answer_correct": 261,
+      "halo_success_flag": 261
+    }
+  },
+  "apollo-bf16": {
+    "mmlu": {
+      "n": 500,
+      "correct": 419
+    },
+    "gsm8k": {
+      "n": 300,
+      "final_answer_correct": 250,
+      "halo_success_flag": 250
+    }
+  },
+  "white-circle-ablation-bf16": {
+    "mmlu": {
+      "n": 500,
+      "correct": 423
+    },
+    "gsm8k": {
+      "n": 300,
+      "final_answer_correct": 249,
+      "halo_success_flag": 249
+    }
+  }
+}
