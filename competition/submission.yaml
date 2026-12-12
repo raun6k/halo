@@ -128,7 +128,7 @@ finetune:
     - "openrouter: google/gemini-3.8-flash"
   eval_command: "bash competition/policy_verdict/eval/run.sh"
   eval_data: "https://huggingface.co/datasets/raun4k/apollo-eval"
-  post: "https://x.com/raun6k/status/2131653497737126394"
+  post: "https://x.com/raun6k/status/2131747515158626798"
 
 partner:
   used: >-
