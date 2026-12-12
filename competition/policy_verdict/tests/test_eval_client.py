@@ -159,7 +159,9 @@ class StandIn(BaseHTTPRequestHandler):
         self.send(reply(text, "two words"))
 
 
-def test_post_retries_then_reports_an_overflow() -> None:
+def test_post_retries_then_reports_an_overflow(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
     server = ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     StandIn.failed, waits = False, []

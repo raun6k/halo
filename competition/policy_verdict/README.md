@@ -59,6 +59,7 @@ It runs the SFT (9,923 rows, 251 held out by item), Offline GRPO from the epoch-
 | `distill_traces.py`, `prefill.py`, `traces.py`, `anchors.py`, `sft_rows.py`, `sft_rows_v2.py` | Frontier teacher distillation, base-model prefill verification, general anchors, and SFT row assembly. |
 | `profile_base.py`, `offline_grpo_data.py`, `gold_items.py`, `served_model.py`, `client.py`, `hf_job.sh` | Base profiling, `k=8` rollout scoring/group construction, API/vLLM clients, and HF Jobs wrapper. |
 | `space/` | The static HTML writeup hosted on HuggingFace Spaces. |
-| `dataset_cards/` | HuggingFace cards for `apollo-train`, `apollo-eval` and `halo-comp-trajectories`. |
+| `dataset_cards/` | HuggingFace cards for `apollo-train` and `apollo-eval`. |
+| `trajectories.tar.gz` | Redacted coding-agent session logs (4.75 MB). |
 | `MODEL_CARD.md` | HuggingFace model card for `raun4k/gpt-oss-safeguard-20b-apollo`. |
 | `tests/` | Unit tests for verdict grading, dataset building, SFT/GRPO data assembly, metrics, and MXFP4 quantization. |

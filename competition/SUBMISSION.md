@@ -34,7 +34,7 @@ MMLU-500 goes from 84.0% to 83.8% and GSM8K-300 from 90.0% to 87.0%. The manifes
 bash competition/policy_verdict/eval/run.sh
 ```
 
-Needs 1× H200 and Halo's `vllm-0.32.0-1.3.0` image; the manifest's `run.minutes` is an estimate for the five safety suites only.
+Needs 1× H200 and Halo's `vllm-0.32.0-1.3.0` image. A clean-checkout run of both models on all 7 suites at `EFFORTS=low SEEDS=0` takes 25 minutes; a full single-model 3-effort × 3-seed + MMLU/GSM8K run takes 75 minutes (`run.minutes` is left empty since the full two-model run was not timed in one job).
 
 ## What it builds on
 

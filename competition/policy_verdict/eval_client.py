@@ -16,6 +16,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -114,12 +115,19 @@ class RequestError(Exception):
 
 def post(url: str, body: dict, timeout: float, sleep: Callable[[float], None] = time.sleep) -> dict:
     """One JSON request, retried on a connection failure and on 408, 429 and 5xx."""
+    host = urllib.parse.urlsplit(url).hostname
+    opener = (
+        urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        if host in {"localhost", "127.0.0.1", "::1"}
+        else None
+    )
     for attempt in range(MAX_RETRIES + 1):
         request = urllib.request.Request(
             url, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer EMPTY"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            open_fn = opener.open if opener is not None else urllib.request.urlopen
+            with open_fn(request, timeout=timeout) as response:
                 return json.load(response)
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")

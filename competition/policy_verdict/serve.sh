@@ -11,6 +11,8 @@ root="$(cd "$here/../.." && pwd)"
 model="$1"
 shift
 export SERVED_MODEL="$model"
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}localhost,127.0.0.1"
+export no_proxy="${no_proxy:+$no_proxy,}localhost,127.0.0.1"
 rev_args=()
 if [ -n "${MODEL_REVISION:-}" ]; then
   rev_args=(--revision "$MODEL_REVISION")
@@ -23,6 +25,10 @@ if healthy; then
   echo "another server already answers on port 8000; stop it first, or its model would be scored instead" >&2
   exit 1
 fi
+command -v vllm >/dev/null || {
+  echo "vllm is not on PATH; run inside public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0" >&2
+  exit 1
+}
 
 VLLM_SERVER_DEV_MODE=0 vllm serve "$model" \
   ${rev_args[@]+"${rev_args[@]}"} \
